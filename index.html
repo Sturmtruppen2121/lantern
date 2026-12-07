@@ -115,7 +115,7 @@ nav.tabs .n{font-size:11px;opacity:.8}
 
 /* viewer */
 .vw{position:fixed;inset:0;z-index:50;background:#07050b;color:#fff;display:flex;flex-direction:column}
-.track{flex:1;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior:contain}
+.track{flex:1;display:flex;flex-direction:column;overflow-y:auto;overflow-x:hidden;scroll-snap-type:y mandatory;scrollbar-width:none;overscroll-behavior:contain}
 .track::-webkit-scrollbar{display:none}
 .sl{flex:0 0 100%;width:100%;height:100%;scroll-snap-align:center;scroll-snap-stop:always;display:grid;place-items:center;position:relative;overflow:hidden}
 .sl img,.sl video{max-width:100%;max-height:100%;object-fit:contain;display:block}
@@ -384,7 +384,7 @@ const vw={open:false,src:'browse',i:0,n:0};const trk=$('#trk');
 function openViewer(src,i){
  vw.open=true;vw.src=src;vw.i=i;vw.n=0;trk.innerHTML='';$('#vw').classList.remove('hide','bare');$('#sh').classList.remove('open');
  document.body.style.overflow='hidden';vwExtend();
- requestAnimationFrame(()=>{trk.scrollLeft=i*trk.clientWidth;vwSync(true)});
+ requestAnimationFrame(()=>{trk.scrollTop=i*trk.clientHeight;vwSync(true)});
  if(location.hash!=='#view')history.pushState(null,'','#view');
 }
 function vwExtend(){const L=listFor(vw.src);let h='';for(let k=vw.n;k<L.length;k++)h+=`<div class="sl" data-k="${k}"></div>`;trk.insertAdjacentHTML('beforeend',h);vw.n=L.length}
@@ -399,7 +399,7 @@ function fill(k){
  else{sl.innerHTML=`<div class="spin"></div><img alt="Post ${+p.id}" decoding="async">`;const im=sl.querySelector('img');im.dataset.alt=[p.th,p.pv].filter(Boolean).join(' ');im.onload=()=>{sl.querySelector('.spin')?.remove();if(im.src.includes('wsrv.nl'))relayHit=true};im.onerror=()=>{if(retryImg(im)===false)sl.querySelector('.spin')?.remove()};if(useRelay()){im.dataset.o=p.full;im.dataset.st=1;im.src=relay(p.full,0)}else im.src=p.full}
 }
 function vwSync(force){
- const k=Math.round(trk.scrollLeft/Math.max(1,trk.clientWidth));
+ const k=Math.round(trk.scrollTop/Math.max(1,trk.clientHeight));
  if(k===vw.i&&!force)return;vw.i=k;
  [...trk.children].forEach((sl,j)=>{if(Math.abs(j-k)>2&&sl.dataset.f){sl.innerHTML='';delete sl.dataset.f}});
  fill(k);fill(k+1);fill(k-1);
@@ -432,7 +432,7 @@ $('#vtg').onclick=()=>{const sh=$('#sh');if(sh.classList.contains('open')){sh.cl
 addEventListener('keydown',e=>{
  if(!vw.open)return;
  if(e.key==='Escape'){if($('#sh').classList.contains('open'))$('#sh').classList.remove('open');else closeViewer()}
- if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();const k=vw.i+(e.key==='ArrowRight'?1:-1);trk.children[k]?.scrollIntoView({behavior:'smooth',inline:'center'})}
+ if(['ArrowRight','ArrowLeft','ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();const k=vw.i+(e.key==='ArrowRight'||e.key==='ArrowDown'?1:-1);trk.children[k]?.scrollIntoView({behavior:'smooth',block:'center'})}
  if(e.key==='f'){const p=cur();if(p)toggleFav(p)}
 });
 function renderSheet(){
