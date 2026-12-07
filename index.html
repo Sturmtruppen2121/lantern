@@ -8,7 +8,6 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Lantern">
-<meta name="referrer" content="no-referrer">
 <title>Lantern</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2316111f'/%3E%3Cpath d='M32 12c9 8 14 15 14 23a14 14 0 0 1-28 0c0-8 5-15 14-23z' fill='%23ff5c9e'/%3E%3Ccircle cx='32' cy='36' r='6' fill='%23ffd6e8'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -70,6 +69,7 @@ main{padding:4px 6px calc(84px + var(--bot))}
 .tile{position:relative;display:block;width:100%;padding:0;border-radius:12px;overflow:hidden;background:var(--sf2);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .tile img{display:block;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .35s}
 .tile img.ok{opacity:1}
+.tile.bad::after{content:"Image blocked";position:absolute;inset:0;display:grid;place-items:center;font-size:13px;font-weight:700;color:var(--mute)}
 .tile .bd{position:absolute;top:6px;left:6px;display:flex;gap:4px}
 .pill{display:inline-grid;place-items:center;height:22px;min-width:22px;padding:0 6px;border-radius:11px;font-size:12px;font-weight:800;color:#fff;background:rgb(0 0 0/.55);backdrop-filter:blur(6px)}
 .pill.r-g{background:var(--g)}.pill.r-s{background:var(--s)}.pill.r-q{background:var(--q)}.pill.r-e{background:var(--e)}
@@ -229,7 +229,7 @@ async function api(path,params){
  const u=new URL(API+path);
  for(const [k,v] of Object.entries(params))if(v!==''&&v!=null)u.searchParams.set(k,v);
  if(S.login&&S.key){u.searchParams.set('login',S.login);u.searchParams.set('api_key',S.key)}
- let r;try{r=await fetch(u,{referrerPolicy:'no-referrer'})}catch(e){throw new Error("Couldn't reach Danbooru. Check your connection and try again.")}
+ let r;try{r=await fetch(u,{})}catch(e){throw new Error("Couldn't reach Danbooru. Check your connection and try again.")}
  const j=await r.json().catch(()=>null);
  if(!r.ok)throw new Error((j&&(j.message||j.reason))||('Danbooru answered with error '+r.status));
  return j;
@@ -242,7 +242,7 @@ function slim(p){
  const vid=['mp4','webm','zip'].includes(ext);
  const full=ext==='zip'?(p.large_file_url||p.file_url):(vid?p.file_url:(p.large_file_url||p.file_url));
  return {id:p.id,w:p.image_width,h:p.image_height,ext,vid,r:p.rating,sc:p.score,fc:p.fav_count,
-  th:pick('360x360')||pick('720x720')||p.preview_file_url,full,orig:p.file_url,src:p.source||'',
+  th:pick('360x360')||pick('720x720')||p.preview_file_url,pv:p.preview_file_url||pick('180x180')||'',full,orig:p.file_url,src:p.source||'',
   a:p.tag_string_artist||'',c:p.tag_string_character||'',cp:p.tag_string_copyright||'',g:p.tag_string_general||'',m:p.tag_string_meta||'',at:Date.now()};
 }
 const tagsOf=p=>[p.a,p.c,p.cp,p.g,p.m].join(' ').split(' ').filter(Boolean);
@@ -314,11 +314,20 @@ function placeTiles(id,list,offset){
   let m=0;c.h.forEach((h,i)=>{if(h<c.h[m])m=i});c.h[m]+=ar;
   el[m].insertAdjacentHTML('beforeend',tile(p,offset+k,id,ar));
  });
- wall.querySelectorAll('img:not([data-b])').forEach(im=>{im.dataset.b=1;im.onload=()=>im.classList.add('ok');if(im.complete&&im.naturalWidth)im.classList.add('ok')});
+ wall.querySelectorAll('img:not([data-b])').forEach(im=>{im.dataset.b=1;im.onload=()=>im.classList.add('ok');im.onerror=()=>retryImg(im);if(im.complete&&im.naturalWidth)im.classList.add('ok')});
+}
+/* image fallback: same url without referrer, then the other sizes, then a visible failed state */
+let imgFails=0;
+function retryImg(im){
+ if(im.referrerPolicy!=='no-referrer'){im.referrerPolicy='no-referrer';im.src=im.src;return}
+ const alt=(im.dataset.alt||'').split(' ').filter(Boolean);
+ if(alt.length){im.dataset.alt=alt.slice(1).join(' ');im.referrerPolicy='';im.src=alt[0];return}
+ im.closest('.tile')?.classList.add('bad');
+ if(++imgFails===6)toast("Danbooru's image server is refusing this browser. See Library for help.");
 }
 function tile(p,i,src,ar){
  return `<button class="tile" data-i="${i}" data-src="${src}" data-id="${+p.id}" style="aspect-ratio:1/${ar}" aria-label="Post ${+p.id}">
-  <img src="${esc(p.th)}" loading="lazy" decoding="async" alt="" referrerpolicy="no-referrer">
+  <img src="${esc(p.th)}" data-alt="${esc([p.pv,p.full].filter(u=>u&&u!==p.th).join(' '))}" loading="lazy" decoding="async" alt="">
   <span class="bd"><span class="pill r-${esc(p.r)}">${esc(String(p.r).toUpperCase())}</span>${p.vid?`<span class="pill">${icon('i-p','i')}</span>`:''}</span>
   <span class="hv ${FAV.has(p.id)?'':'hide'}">${icon('i-h','i')}</span></button>`;
 }
@@ -378,7 +387,7 @@ addEventListener('popstate',()=>{if(vw.open)closeViewer(true)});
 function fill(k){
  const L=listFor(vw.src),p=L[k],sl=trk.children[k];if(!p||!sl||sl.dataset.f)return;sl.dataset.f=1;
  if(p.vid)sl.innerHTML=`<video src="${esc(p.full)}" poster="${esc(p.th)}" controls loop playsinline muted preload="metadata"></video>`;
- else{sl.innerHTML=`<div class="spin"></div><img src="${esc(p.full)}" alt="Post ${+p.id}" referrerpolicy="no-referrer" decoding="async">`;const im=sl.querySelector('img');im.onload=()=>sl.querySelector('.spin')?.remove();im.onerror=()=>{sl.querySelector('.spin')?.remove();im.src=p.th}}
+ else{sl.innerHTML=`<div class="spin"></div><img src="${esc(p.full)}" alt="Post ${+p.id}" decoding="async">`;const im=sl.querySelector('img');const alts=[p.full+'#nr',p.th,p.pv].filter(Boolean);im.onload=()=>sl.querySelector('.spin')?.remove();im.onerror=()=>{const n=alts.shift();if(!n){sl.querySelector('.spin')?.remove();return}if(n.endsWith('#nr')){im.referrerPolicy='no-referrer';im.src=p.full}else{im.referrerPolicy='';im.src=n}}}
 }
 function vwSync(force){
  const k=Math.round(trk.scrollLeft/Math.max(1,trk.clientWidth));
@@ -520,6 +529,7 @@ function renderLib(){
  <h2>Saved searches</h2>${chips(S.saved,'saved','Tap the star in the search bar to keep a search here.')}
  <h2>Recent searches</h2>${chips(S.hist.slice(0,15),'hist','Your last searches show up here.')}
  ${S.hist.length?'<div class="acts" style="margin-top:8px"><button class="btn" id="clrh">Clear recent</button></div>':''}
+ <h2>Images not loading?</h2><p class="h">Danbooru's image server sometimes sends a security check to some connections, mostly VPNs and private relays. Turn off a VPN or iCloud Private Relay for a moment, or open <a href="https://danbooru.donmai.us/posts" target="_blank" rel="noopener" style="color:var(--acc)">Danbooru</a> once in this browser to pass the check, then come back and pull to refresh.</p>
  <h2>Blacklist</h2><p class="h">Posts with these tags are hidden everywhere. One rule per line; put several tags on a line to hide only posts that have all of them.</p>
  <div class="card"><textarea id="bl" spellcheck="false" autocapitalize="none" aria-label="Blacklisted tags">${esc(S.black.join('\n'))}</textarea><div class="acts"><button class="btn p" id="blsave">Save blacklist</button></div></div>
  <h2>Danbooru account</h2><p class="h">Optional. Without it you can search 2 tags at a time. Your API key stays on this phone and is sent only to Danbooru.</p>
