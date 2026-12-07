@@ -216,7 +216,7 @@ const icon=(id,cls='i')=>`<svg class="${cls}"><use href="#${id}"/></svg>`;
 const fmtN=n=>n>=1e6?(n/1e6).toFixed(1)+'M':n>=1e3?(n/1e3).toFixed(n>=1e4?0:1)+'k':String(n);
 
 /* ---------- state ---------- */
-const DEF={favs:[],saved:[],hist:[],black:['guro','scat','loli','shota'],ratings:['g','s','q','e'],sort:'new',login:'',key:'',limit:2};
+const DEF={favs:[],saved:[],hist:[],black:['guro','scat','loli','shota'],ratings:['g','s','q','e'],sort:'new',relay:'auto',login:'',key:'',limit:2};
 let S;try{S={...DEF,...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch(e){S={...DEF}}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Could not save on this device')}};
 const favIds=()=>new Set(S.favs.map(f=>f.id));
@@ -314,16 +314,25 @@ function placeTiles(id,list,offset){
   let m=0;c.h.forEach((h,i)=>{if(h<c.h[m])m=i});c.h[m]+=ar;
   el[m].insertAdjacentHTML('beforeend',tile(p,offset+k,id,ar));
  });
- wall.querySelectorAll('img:not([data-b])').forEach(im=>{im.dataset.b=1;im.onload=()=>im.classList.add('ok');im.onerror=()=>retryImg(im);if(im.complete&&im.naturalWidth)im.classList.add('ok')});
+ wall.querySelectorAll('img:not([data-b])').forEach(im=>{im.dataset.b=1;im.onload=()=>{im.classList.add('ok');if(im.src.includes('wsrv.nl'))relayHit=true};im.onerror=()=>retryImg(im);if(useRelay()&&!im.src.includes('wsrv.nl')){im.dataset.o=im.src;im.dataset.st=1;im.src=relay(im.src,480)}if(im.complete&&im.naturalWidth)im.classList.add('ok')});
 }
 /* image fallback: same url without referrer, then the other sizes, then a visible failed state */
 let imgFails=0;
+/* relay: wsrv.nl fetches the image on its server and hands it back, which gets around the cross-site block */
+const relay=(u,w)=>'https://wsrv.nl/?url='+encodeURIComponent(u)+(w?'&w='+w+'&we':'')+'&output=webp&q=85';
+const useRelay=()=>S.relay==='on'||(S.relay!=='off'&&relayHit);
+let relayHit=false;
 function retryImg(im){
- if(im.referrerPolicy!=='no-referrer'){im.referrerPolicy='no-referrer';im.src=im.src;return}
+ const st=+(im.dataset.st||0);im.dataset.st=st+1;
+ const orig=im.dataset.o||im.src;im.dataset.o=orig;
+ if(st===0&&S.relay!=='off'&&!orig.includes('wsrv.nl')){im.src=relay(orig,im.closest('.sl')?0:480);return}
+ if(st<=1&&im.referrerPolicy!=='no-referrer'&&!orig.includes('wsrv.nl')){im.referrerPolicy='no-referrer';im.src=orig;return}
  const alt=(im.dataset.alt||'').split(' ').filter(Boolean);
- if(alt.length){im.dataset.alt=alt.slice(1).join(' ');im.referrerPolicy='';im.src=alt[0];return}
+ if(alt.length){im.dataset.alt=alt.slice(1).join(' ');im.dataset.st=0;im.dataset.o=alt[0];im.referrerPolicy='';im.src=alt[0];return}
  im.closest('.tile')?.classList.add('bad');
- if(++imgFails===6)toast("Danbooru's image server is refusing this browser. See Library for help.");
+ if(++imgFails===6)toast("Images are being blocked. See Library for help.");
+ return false;
+ if(0)toast("Images are being blocked. See Library for help.");
 }
 function tile(p,i,src,ar){
  return `<button class="tile" data-i="${i}" data-src="${src}" data-id="${+p.id}" style="aspect-ratio:1/${ar}" aria-label="Post ${+p.id}">
@@ -387,7 +396,7 @@ addEventListener('popstate',()=>{if(vw.open)closeViewer(true)});
 function fill(k){
  const L=listFor(vw.src),p=L[k],sl=trk.children[k];if(!p||!sl||sl.dataset.f)return;sl.dataset.f=1;
  if(p.vid)sl.innerHTML=`<video src="${esc(p.full)}" poster="${esc(p.th)}" controls loop playsinline muted preload="metadata"></video>`;
- else{sl.innerHTML=`<div class="spin"></div><img src="${esc(p.full)}" alt="Post ${+p.id}" decoding="async">`;const im=sl.querySelector('img');const alts=[p.full+'#nr',p.th,p.pv].filter(Boolean);im.onload=()=>sl.querySelector('.spin')?.remove();im.onerror=()=>{const n=alts.shift();if(!n){sl.querySelector('.spin')?.remove();return}if(n.endsWith('#nr')){im.referrerPolicy='no-referrer';im.src=p.full}else{im.referrerPolicy='';im.src=n}}}
+ else{sl.innerHTML=`<div class="spin"></div><img alt="Post ${+p.id}" decoding="async">`;const im=sl.querySelector('img');im.dataset.alt=[p.th,p.pv].filter(Boolean).join(' ');im.onload=()=>{sl.querySelector('.spin')?.remove();if(im.src.includes('wsrv.nl'))relayHit=true};im.onerror=()=>{if(retryImg(im)===false)sl.querySelector('.spin')?.remove()};if(useRelay()){im.dataset.o=p.full;im.dataset.st=1;im.src=relay(p.full,0)}else im.src=p.full}
 }
 function vwSync(force){
  const k=Math.round(trk.scrollLeft/Math.max(1,trk.clientWidth));
@@ -529,7 +538,10 @@ function renderLib(){
  <h2>Saved searches</h2>${chips(S.saved,'saved','Tap the star in the search bar to keep a search here.')}
  <h2>Recent searches</h2>${chips(S.hist.slice(0,15),'hist','Your last searches show up here.')}
  ${S.hist.length?'<div class="acts" style="margin-top:8px"><button class="btn" id="clrh">Clear recent</button></div>':''}
- <h2>Images not loading?</h2><p class="h">Danbooru's image server sometimes sends a security check to some connections, mostly VPNs and private relays. Turn off a VPN or iCloud Private Relay for a moment, or open <a href="https://danbooru.donmai.us/posts" target="_blank" rel="noopener" style="color:var(--acc)">Danbooru</a> once in this browser to pass the check, then come back and pull to refresh.</p>
+ <h2>Images not loading?</h2>
+ <div class="card"><label class="l" for="rl" style="margin-top:0">Image relay</label><select class="fld" id="rl"><option value="auto">Automatic, only when an image is blocked</option><option value="on">Always use the relay</option><option value="off">Never use the relay</option></select>
+ <p class="h" style="margin:8px 2px 0">The relay is wsrv.nl, a free public image service. It sees which image links you open, nothing else. Videos can't use it.</p></div>
+ <p class="h" style="margin-top:10px">Danbooru's image server sometimes sends a security check to some connections, mostly VPNs and private relays. Turn off a VPN or iCloud Private Relay for a moment, or open <a href="https://danbooru.donmai.us/posts" target="_blank" rel="noopener" style="color:var(--acc)">Danbooru</a> once in this browser to pass the check, then come back and pull to refresh.</p>
  <h2>Blacklist</h2><p class="h">Posts with these tags are hidden everywhere. One rule per line; put several tags on a line to hide only posts that have all of them.</p>
  <div class="card"><textarea id="bl" spellcheck="false" autocapitalize="none" aria-label="Blacklisted tags">${esc(S.black.join('\n'))}</textarea><div class="acts"><button class="btn p" id="blsave">Save blacklist</button></div></div>
  <h2>Danbooru account</h2><p class="h">Optional. Without it you can search 2 tags at a time. Your API key stays on this phone and is sent only to Danbooru.</p>
@@ -540,7 +552,7 @@ function renderLib(){
  <h2>Backup</h2><p class="h">Favorites, searches and blacklist live in this browser only. Export a backup before clearing your browser or switching phones.</p>
  <div class="card"><div class="acts" style="margin-top:0"><button class="btn p" id="exp">Download backup</button><button class="btn" id="expc">Copy backup</button><label class="btn" for="imp">Restore backup</label><input type="file" id="imp" accept=".json,application/json" class="hide"></div></div>
  <p class="h" style="margin-top:28px">${S.favs.length} favorite${S.favs.length===1?'':'s'} saved on this device.</p>`;
- $('#lim').value=String(S.limit);
+ $('#lim').value=String(S.limit);$('#rl').value=S.relay||'auto';
 }
 $('#lib').addEventListener('click',e=>{
  const run=e.target.closest('[data-run]'),del=e.target.closest('[data-del]'),id=e.target.id;
@@ -554,6 +566,7 @@ $('#lib').addEventListener('click',e=>{
 });
 const backup=()=>JSON.stringify({app:'lantern',v:1,favs:S.favs,saved:S.saved,hist:S.hist,black:S.black});
 $('#lib').addEventListener('change',async e=>{
+ if(e.target.id==='rl'){S.relay=e.target.value;save();toast('Image relay updated');load(true);return}
  if(e.target.id!=='imp'||!e.target.files[0])return;
  try{const d=JSON.parse(await e.target.files[0].text());if(!Array.isArray(d.favs))throw 0;
   const have=favIds();const add=d.favs.filter(f=>f&&typeof f.id==='number'&&!have.has(f.id));
