@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#16111f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Shiori">
+<meta name="referrer" content="no-referrer">
+<title>Shiori</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2716%27 fill=%27%2316111f%27/%3E%3Cpath d=%27M22 10h20v44l-10-8-10 8z%27 fill=%27%23ff7a59%27/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: late-night, private, quick; the covers lead, the chrome stays out of the way.
+   IDEA: a bookmark ribbon (shiori) tucked into a shelf of covers: one warm glow (the search) above a dim shelf.
+   PICTURE: the cover grid itself, edge to edge; the page reader is the second act.
+   COLOUR and TYPE: Lantern's midnight violet ground, coral ribbon accent, lilac support; M PLUS Rounded 1c throughout.
+   LAYOUT: search pill + filter row pinned top, 2-col cover shelf, tab bar pinned bottom; details sheet, then a swipe reader. */
+:root{color-scheme:light dark;
+--bg:light-dark(#f7f3fc,#16111f);--sf:light-dark(#ffffff,#211a2e);--sf2:light-dark(#ede6f8,#2d2440);
+--ink:light-dark(#1d1529,#f3eefc);--mute:light-dark(#6d6084,#a99cc2);--line:light-dark(#ddd2ee,#372c4d);
+--acc:light-dark(#d2452a,#ff7a59);--lil:light-dark(#6b4fd1,#c3b1ff);--nh:#ed2553;--eh:#c9a66b;
+--top:env(safe-area-inset-top,0px);--bot:env(safe-area-inset-bottom,0px)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "M PLUS Rounded 1c",system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.hide{display:none!important}
+header{position:sticky;top:0;z-index:20;padding:calc(10px + var(--top)) 12px 8px;background:color-mix(in srgb,var(--bg) 86%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.srch{position:relative;display:flex;align-items:center;gap:6px;height:50px;padding:0 6px 0 16px;border-radius:25px;background:var(--sf);border:1.5px solid var(--line);transition:border-color .2s,box-shadow .3s}
+.srch:focus-within{border-color:var(--acc);box-shadow:0 0 24px -6px var(--acc)}
+.srch input{flex:1;height:100%;border:0;background:none;outline:none;font-size:16px;font-weight:500}
+.srch input::-webkit-search-cancel-button{display:none;-webkit-appearance:none}
+.srch input::placeholder{color:var(--mute)}
+.ib{display:grid;place-items:center;width:44px;height:44px;border-radius:22px;color:var(--mute)}
+.ib:active{background:var(--sf2)}
+.ib.on{color:var(--acc)}.ib.on svg{fill:currentColor}
+.ac{position:absolute;left:0;right:0;top:56px;background:var(--sf);border:1px solid var(--line);border-radius:18px;overflow:hidden;box-shadow:0 18px 40px -12px rgb(0 0 0/.45);z-index:30}
+.ac button{display:flex;width:100%;align-items:center;gap:10px;padding:0 16px;min-height:46px;text-align:left}
+.ac button:active,.ac button.sel{background:var(--sf2)}
+.ac b{flex:1;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ac small{color:var(--mute);font-size:13px}
+.ns{font-size:12px;font-weight:800;padding:1px 7px;border-radius:9px;background:var(--sf2);color:var(--mute);flex:none}
+.row{display:flex;gap:8px;margin-top:8px;overflow-x:auto;scrollbar-width:none}
+.row::-webkit-scrollbar{display:none}
+.seg{display:flex;flex:none;background:var(--sf);border:1px solid var(--line);border-radius:20px;padding:3px}
+.seg button{min-width:38px;height:34px;padding:0 11px;border-radius:17px;font-size:14px;font-weight:700;color:var(--mute);white-space:nowrap}
+.seg button[aria-pressed=true]{color:#fff;background:var(--acc)}
+.seg [data-s=nh][aria-pressed=true]{background:var(--nh)}.seg [data-s=eh][aria-pressed=true]{background:var(--eh);color:#211a2e}
+.note{margin:6px 4px 0;font-size:13px;color:var(--mute)}
+main{padding:6px 8px calc(84px + var(--bot))}
+#v-favs,#v-lib{padding-top:calc(10px + var(--top))}
+.shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(46%,170px),1fr));gap:14px 10px}
+.bk{display:flex;flex-direction:column;gap:6px;text-align:left;padding:0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.cv{position:relative;width:100%;aspect-ratio:7/10;border-radius:12px;overflow:hidden;background:var(--sf2)}
+.cv img{display:block;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .35s}
+.cv img.ok{opacity:1}
+.cv.bad::after{content:"Cover blocked";position:absolute;inset:0;display:grid;place-items:center;font-size:13px;font-weight:700;color:var(--mute)}
+.cv .bd{position:absolute;top:6px;left:6px;right:6px;display:flex;gap:4px;flex-wrap:wrap}
+.pill{display:inline-grid;place-items:center;height:22px;min-width:22px;padding:0 7px;border-radius:11px;font-size:12px;font-weight:800;color:#fff;background:rgb(0 0 0/.58);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.pill.nh{background:var(--nh)}.pill.eh{background:var(--eh);color:#211a2e}
+.cv .pg{position:absolute;right:6px;bottom:6px}
+.cv .hv{position:absolute;left:6px;bottom:4px;color:var(--acc);filter:drop-shadow(0 1px 3px rgb(0 0 0/.6))}
+.cv .hv svg{fill:currentColor;width:20px;height:20px}
+.cv .prog{position:absolute;left:0;bottom:0;height:3px;background:var(--acc)}
+.bk .tt{font-size:13.5px;font-weight:700;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;padding:0 2px}
+.burst{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;animation:pop .7s ease-out forwards}
+.burst svg{width:64px;height:64px;fill:var(--acc);stroke:none;filter:drop-shadow(0 4px 14px var(--acc))}
+@keyframes pop{0%{transform:scale(.3);opacity:0}30%{transform:scale(1.15);opacity:1}100%{transform:scale(1);opacity:0}}
+.empty{max-width:440px;margin:48px auto;padding:0 20px;text-align:center;color:var(--mute);grid-column:1/-1}
+.empty h2{margin:0 0 6px;font-size:22px;color:var(--ink);font-weight:800}
+.empty p{margin:0 0 16px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:22px;font-weight:700;background:var(--sf2);color:var(--ink);text-decoration:none}
+.btn.p{background:var(--acc);color:#fff}
+.sent{height:80px;display:grid;place-items:center;color:var(--mute);font-size:14px}
+.spin{width:26px;height:26px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--acc);animation:sp .8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.lib{max-width:680px;margin:0 auto;padding:6px 8px}
+.lib h2{font-size:20px;font-weight:800;margin:22px 4px 10px}
+.lib p.h,.h{margin:-4px 4px 10px;color:var(--mute);font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:2px;min-height:40px;padding:0 4px 0 14px;border-radius:20px;background:var(--sf);border:1px solid var(--line);font-size:15px;font-weight:500;max-width:100%}
+.chip>span,.chip>button:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-right:6px}
+.chip .x{width:34px;height:34px;display:grid;place-items:center;color:var(--mute);border-radius:17px}
+.chip .x svg{width:16px;height:16px}
+.chip.nx{padding-right:14px}
+.card{background:var(--sf);border:1px solid var(--line);border-radius:18px;padding:14px}
+.status{display:flex;gap:10px;align-items:center;font-weight:700}
+.dot{width:10px;height:10px;border-radius:5px;background:var(--mute);flex:none}.dot.ok{background:#3fbf7f}.dot.no{background:#ff5c5c}
+textarea,.fld{width:100%;border:1.5px solid var(--line);background:var(--bg);border-radius:12px;padding:10px 12px;font-size:16px;outline:none}
+textarea{min-height:110px;resize:vertical}
+textarea:focus,.fld:focus{border-color:var(--acc)}
+label.l{display:block;font-size:14px;font-weight:700;margin:10px 2px 6px}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+ol.steps{margin:6px 0 0;padding-left:22px;color:var(--ink);font-size:15px}ol.steps li{margin:6px 0}
+ol.steps code{font-size:13px;background:var(--sf2);padding:1px 6px;border-radius:6px;word-break:break-all}
+.favbar{display:flex;gap:8px;align-items:center;margin:2px 2px 12px}
+.favbar .fld{flex:1;height:44px;border-radius:22px;padding:0 16px}
+.favbar select{height:44px;border-radius:22px;border:1.5px solid var(--line);background:var(--sf);padding:0 12px;font-size:15px}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;justify-content:space-around;padding:6px 8px calc(6px + var(--bot));background:color-mix(in srgb,var(--sf) 90%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line)}
+nav.tabs button{flex:1;max-width:140px;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:52px;padding:6px 0;font-size:12px;font-weight:700;color:var(--mute);border-radius:14px}
+nav.tabs button[aria-current=page]{color:var(--acc)}
+nav.tabs .n{font-size:11px;opacity:.8}
+/* details */
+.dt{position:fixed;inset:0;z-index:40;background:var(--bg);overflow-y:auto;overscroll-behavior:contain;padding-bottom:calc(110px + var(--bot))}
+.dt .hero{position:relative;padding:calc(56px + var(--top)) 16px 16px;display:flex;gap:14px;align-items:flex-end;overflow:hidden}
+.dt .hero .blur{position:absolute;inset:-40px;background-size:cover;background-position:center;filter:blur(36px) saturate(1.3);opacity:.45;z-index:-1}
+.dt .hero::after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 30%,var(--bg));z-index:-1}
+.dt .hero .cv{width:38%;max-width:200px;flex:none;box-shadow:0 18px 40px -14px rgb(0 0 0/.6)}
+.dt h1{font-size:19px;line-height:1.3;margin:0 0 4px;font-weight:800}
+.dt .jp{font-size:13px;color:var(--mute);margin:0 0 8px}
+.dt .meta{display:flex;flex-wrap:wrap;gap:6px}
+.dt .bar{position:fixed;top:0;left:0;right:0;z-index:2;display:flex;justify-content:space-between;padding:calc(6px + var(--top)) 8px 6px}
+.dt .bar .ib{background:color-mix(in srgb,var(--sf) 80%,transparent);color:var(--ink);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.dt .sec{padding:0 16px}
+.dt h3{font-size:13px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--mute);margin:16px 0 8px}
+.dt .chip{min-height:36px;font-size:14px}
+.dt .chip small{color:var(--mute);font-size:12px;margin-left:4px}
+.dt .read{position:fixed;left:0;right:0;bottom:0;z-index:2;display:flex;gap:8px;padding:10px 16px calc(12px + var(--bot));background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line)}
+.dt .read .btn{flex:1;min-height:50px;border-radius:25px;font-size:16px}
+.dt .read .btn.sq{flex:none;width:50px;padding:0}
+.dt .read .on svg{fill:currentColor;color:var(--acc)}
+.thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:6px}
+.thumbs button{position:relative;aspect-ratio:7/10;border-radius:8px;overflow:hidden;background:var(--sf2);padding:0}
+.thumbs img{width:100%;height:100%;object-fit:cover;display:block}
+.thumbs span{position:absolute;right:4px;bottom:4px;font-size:11px}
+/* reader */
+.vw{position:fixed;inset:0;z-index:50;background:#07050b;color:#fff;display:flex;flex-direction:column}
+.track{flex:1;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior:contain}
+.track.rtl{direction:rtl}
+.track.vert{flex-direction:column;overflow-y:auto;overflow-x:hidden;scroll-snap-type:none}
+.track::-webkit-scrollbar{display:none}
+.sl{flex:0 0 100%;width:100%;height:100%;scroll-snap-align:center;scroll-snap-stop:always;display:grid;place-items:center;position:relative;overflow:hidden;direction:ltr}
+.vert .sl{height:auto;min-height:60vh;flex:none;overflow:visible}
+.sl img{max-width:100%;max-height:100%;object-fit:contain;display:block}
+.vert .sl img{max-height:none;width:100%}
+.sl .spin{position:absolute;border-color:#ffffff30;border-top-color:var(--acc)}
+.sl .err{display:grid;gap:10px;justify-items:center;color:#cbbfe3;font-size:14px;padding:20px;text-align:center}
+.vt,.vb{position:absolute;left:0;right:0;z-index:2;display:flex;align-items:center;gap:6px;padding:8px 10px;transition:opacity .25s,transform .25s}
+.vt{top:0;padding-top:calc(8px + var(--top));background:linear-gradient(#000b,#0000)}
+.vb{bottom:0;padding-bottom:calc(10px + var(--bot));background:linear-gradient(#0000,#000c);flex-direction:column;align-items:stretch}
+.vw.bare .vt{opacity:0;transform:translateY(-12px);pointer-events:none}
+.vw.bare .vb{opacity:0;transform:translateY(12px);pointer-events:none}
+.vw .ib{color:#fff}.vw .ib:active{background:#ffffff22}
+.ctr{flex:1;font-size:14px;font-weight:700;opacity:.9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vb .rng{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:700;padding:0 6px}
+.vb input[type=range]{flex:1;accent-color:var(--acc);height:32px}
+.vb .modes{display:flex;justify-content:space-around}
+.vb .modes button{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:64px;min-height:50px;justify-content:center;color:#fff;font-size:12px;font-weight:700;border-radius:14px}
+.vb .modes .on{color:var(--acc)}
+.toast{position:fixed;left:50%;bottom:calc(90px + var(--bot));z-index:80;transform:translate(-50%,20px);opacity:0;padding:10px 18px;border-radius:22px;background:var(--ink);color:var(--bg);font-size:14px;font-weight:700;transition:.25s;pointer-events:none;max-width:90vw;text-align:center}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+@media(min-width:900px){header{padding-inline:max(16px,calc(50vw - 560px))}main{max-width:1180px;margin:0 auto}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+ <symbol id="i-s" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+ <symbol id="i-h" viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></symbol>
+ <symbol id="i-st" viewBox="0 0 24 24"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></symbol>
+ <symbol id="i-g" viewBox="0 0 24 24"><path d="M4 5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v15H5a1 1 0 0 1-1-1zM10 4h4a1 1 0 0 1 1 1v15h-5zM15.5 6.2l3.6-1a1 1 0 0 1 1.2.7l3 11.2-4.8 1.3z"/></symbol>
+ <symbol id="i-b" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></symbol>
+ <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+ <symbol id="i-l" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+ <symbol id="i-o" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+ <symbol id="i-r" viewBox="0 0 24 24"><path d="M4 6a2 2 0 0 1 2-2h5v16H6a2 2 0 0 1-2-2zM13 4h5a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-5z"/></symbol>
+ <symbol id="i-sw" viewBox="0 0 24 24"><path d="M4 12h16M15 7l5 5-5 5M9 7l-5 5 5 5"/></symbol>
+ <symbol id="i-v" viewBox="0 0 24 24"><path d="M12 4v16M7 15l5 5 5-5M7 9l5-5 5 5"/></symbol>
+ <symbol id="i-rtl" viewBox="0 0 24 24"><path d="M20 12H4M9 7l-5 5 5 5"/></symbol>
+</svg>
+
+<header id="hdr">
+ <form class="srch" id="sf" autocomplete="off" role="search">
+  <svg class="i" style="color:var(--mute)"><use href="#i-s"/></svg>
+  <input id="q" type="search" enterkeyhint="search" placeholder="Search titles, tags, artists" aria-label="Search" autocapitalize="none" spellcheck="false">
+  <button type="button" class="ib" id="clr" aria-label="Clear search"><svg class="i"><use href="#i-x"/></svg></button>
+  <button type="button" class="ib" id="star" aria-label="Save this search"><svg class="i"><use href="#i-st"/></svg></button>
+  <div class="ac hide" id="ac" role="listbox"></div>
+ </form>
+ <div class="row" id="filters">
+  <div class="seg" role="group" aria-label="Source"><button data-s="all" aria-pressed="false">All</button><button data-s="nh" aria-pressed="false">nhentai</button><button data-s="eh" aria-pressed="false">E-Hentai</button></div>
+  <div class="seg" role="group" aria-label="Sort"><button data-o="new" aria-pressed="false">New</button><button data-o="today" aria-pressed="false">Today</button><button data-o="week" aria-pressed="false">Week</button><button data-o="all" aria-pressed="false">All time</button></div>
+  <div class="seg" role="group" aria-label="Language"><button data-g="" aria-pressed="false">Any</button><button data-g="english" aria-pressed="false">EN</button><button data-g="japanese" aria-pressed="false">JP</button><button data-g="chinese" aria-pressed="false">CN</button></div>
+ </div>
+ <p class="note hide" id="note"></p>
+</header>
+
+<main>
+ <section id="v-browse"><div class="shelf" id="wall"></div><div class="sent" id="sent"></div></section>
+ <section id="v-favs" class="hide">
+  <div class="favbar"><input class="fld" id="ff" type="search" placeholder="Filter by title or tag" aria-label="Filter favorites"><select id="fs" aria-label="Sort favorites"><option value="new">Newest saved</option><option value="old">Oldest saved</option><option value="read">Last read</option></select></div>
+  <div class="shelf" id="fwall"></div>
+ </section>
+ <section id="v-lib" class="hide"><div class="lib" id="lib"></div></section>
+</main>
+
+<nav class="tabs" aria-label="Sections">
+ <button data-v="browse" aria-current="page"><svg class="i"><use href="#i-g"/></svg>Browse</button>
+ <button data-v="favs"><svg class="i"><use href="#i-h"/></svg><span>Favorites <span class="n" id="fn"></span></span></button>
+ <button data-v="lib"><svg class="i"><use href="#i-b"/></svg>Library</button>
+</nav>
+
+<div class="dt hide" id="dt" role="dialog" aria-label="Gallery details"></div>
+
+<div class="vw hide" id="vw" role="dialog" aria-label="Reader">
+ <div class="vt"><button class="ib" id="vx" aria-label="Close reader"><svg class="i"><use href="#i-x"/></svg></button><div class="ctr" id="vc"></div><button class="ib" id="vf" aria-label="Favorite"><svg class="i"><use href="#i-h"/></svg></button></div>
+ <div class="track" id="trk"></div>
+ <div class="vb">
+  <div class="rng"><span id="vp">1</span><input type="range" id="vr" min="1" max="1" value="1" aria-label="Page"><span id="vn">1</span></div>
+  <div class="modes">
+   <button data-m="swipe"><svg class="i"><use href="#i-sw"/></svg>Swipe</button>
+   <button data-m="rtl"><svg class="i"><use href="#i-rtl"/></svg>Right to left</button>
+   <button data-m="vert"><svg class="i"><use href="#i-v"/></svg>Scroll</button>
+  </div>
+ </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script>
+'use strict';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const icon=(id,c='i')=>`<svg class="${c}"><use href="#${id}"/></svg>`;
+const fmtN=n=>n>=1e6?(n/1e6).toFixed(1).replace(/\.0$/,'')+'M':n>=1e3?(n/1e3).toFixed(1).replace(/\.0$/,'')+'k':String(n);
+const unent=s=>{const t=document.createElement('textarea');t.innerHTML=s||'';return t.value};
+const DEMO=/[?&]demo\b/.test(location.search);
+const KEY=DEMO?'shiori.demo':'shiori.v1';
+const DEF={src:'all',sort:'new',lang:'',favs:[],saved:[],hist:[],black:['lolicon','shotacon'],read:{},mode:'swipe',tags:{}};
+let S;try{S={...DEF,...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch(e){S={...DEF}}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Could not save on this device')}};
+let toastT;function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('on'),2000)}
+const uid=g=>g.s+':'+g.id;
+let FAV=new Set(S.favs.map(uid));
+
+/* ---------- helper bridge: a userscript does the cross-site requests from this phone ---------- */
+const BR={ok:!!document.documentElement.dataset.shioriBridge,pend:new Map(),n:0};
+document.addEventListener('shiori-ready',()=>{if(!BR.ok){BR.ok=true;if(view==='lib')renderLib();if(lastErr&&lastErr.kind==='helper')load(true)}});
+document.addEventListener('shiori-res',e=>{let d;try{d=JSON.parse(e.detail)}catch(_){return}const f=BR.pend.get(d.id);if(f){BR.pend.delete(d.id);f(d)}});
+class SrcErr extends Error{constructor(kind,msg,site){super(msg);this.kind=kind;this.site=site}}
+async function xget(url,opt={},site){
+ let r;
+ if(!BR.ok&&document.documentElement.dataset.shioriBridge)BR.ok=true;
+ if(BR.ok){
+  r=await new Promise((res,rej)=>{const id=++BR.n;const t=setTimeout(()=>{BR.pend.delete(id);rej(new SrcErr('net','The helper took too long to answer.',site))},30000);
+   BR.pend.set(id,d=>{clearTimeout(t);d.error?rej(new SrcErr('net',d.error,site)):res(d)});
+   document.dispatchEvent(new CustomEvent('shiori-req',{detail:JSON.stringify({id,url,method:opt.method||'GET',body:opt.body||null,headers:opt.headers||{}})}))});
+ }else{
+  try{const f=await fetch(url,{method:opt.method||'GET',body:opt.body,headers:opt.headers,credentials:'omit'});r={status:f.status,text:await f.text()}}
+  catch(e){throw new SrcErr('helper','This site only answers through the helper.',site)}
+ }
+ const t=r.text||'';
+ if(r.status===403||r.status===429||r.status===503||/cf-chl|challenge-platform|Just a moment|anubis|techaro/i.test(t.slice(0,4000)))
+  throw new SrcErr('check',`${site} asked for a security check.`,site);
+ if(r.status>=400)throw new SrcErr('net',`${site} answered with error ${r.status}.`,site);
+ return t;
+}
+const xjson=async(u,o,site)=>{const t=await xget(u,o,site);try{return JSON.parse(t)}catch(e){throw new SrcErr('net',`${site} sent something unexpected. It may have changed how it works.`,site)}};
+
+/* ---------- query tokens: ns:"name" or plain words ---------- */
+const TOK=/(-?)([a-z]+):"([^"]+)"|(-?)([a-z]+):(\S+)|(\S+)/g;
+function tokens(q){const out=[];let m;TOK.lastIndex=0;while((m=TOK.exec(q))){if(m[2])out.push({neg:!!m[1],ns:m[2],v:m[3]});else if(m[5])out.push({neg:!!m[4],ns:m[5],v:m[6]});else out.push({w:m[7]})}return out}
+const TAGNS=new Set(['female','male','mixed','other','tag']);
+
+/* ---------- nhentai ---------- */
+const EXT={j:'jpg',p:'png',g:'gif',w:'webp'};
+const NH={
+ key:'nh',name:'nhentai',home:'https://nhentai.net/',
+ q(q,lang){return tokens(q).map(t=>t.w?t.w:(t.neg?'-':'')+(TAGNS.has(t.ns)?'tag':t.ns)+':"'+t.v+'"').concat(lang?['language:"'+lang+'"']:[]).join(' ').trim()},
+ async search(q,st,sort,lang){
+  const page=st.page||1,qq=NH.q(q,lang);let url;
+  if(!qq&&sort==='new')url=`https://nhentai.net/api/galleries/all?page=${page}`;
+  else url=`https://nhentai.net/api/galleries/search?query=${encodeURIComponent(qq||'pages:>0')}&page=${page}&sort=${{new:'date',today:'popular-today',week:'popular-week',all:'popular'}[sort]}`;
+  const r=await xjson(url,{},'nhentai');
+  st.page=page+1;st.done=!r.result?.length||page>=(r.num_pages||page);
+  return (r.result||[]).map(NH.slim);
+ },
+ slim(g){
+  const im=g.images||{},pg=(im.pages||[]).map(p=>p.t||'j').join(''),tg=(g.tags||[]).map(t=>[t.type,t.name]);
+  const ct=(im.thumbnail||im.cover||{}).t||'j';
+  return{s:'nh',id:+g.id,m:String(g.media_id),t:unent(g.title?.english||g.title?.pretty||''),jp:unent(g.title?.japanese||''),cv:`https://t.nhentai.net/galleries/${g.media_id}/thumb.${EXT[ct]||'jpg'}`,
+   n:g.num_pages||pg.length,pg,tags:tg,lang:(tg.find(t=>t[0]==='language'&&t[1]!=='translated')||[])[1]||'',at:(g.upload_date||0)*1000,fv:g.num_favorites||0};
+ },
+ async full(g){if(g.pg&&g.pg.length===g.n)return g;return NH.slim(await xjson(`https://nhentai.net/api/gallery/${g.id}`,{},'nhentai'))},
+ async img(g,i){const e=EXT[g.pg[i]]||'jpg',p=`/galleries/${g.m}/${i+1}.${e}`;return{url:'https://i.nhentai.net'+p,alt:['https://i1.nhentai.net'+p,'https://i2.nhentai.net'+p,'https://i3.nhentai.net'+p]}},
+ thumb(g,i){const e=EXT[g.pg[i]]||'jpg';return `https://t.nhentai.net/galleries/${g.m}/${i+1}t.${e}`},
+ link:g=>`https://nhentai.net/g/${g.id}/`
+};
+
+/* ---------- E-Hentai ---------- */
+const EH={
+ key:'eh',name:'E-Hentai',home:'https://e-hentai.org/',cache:new Map(),
+ q(q,lang){return tokens(q).map(t=>t.w?t.w:(t.neg?'-':'')+(t.ns==='tag'?'':t.ns+':')+'"'+t.v+'$"').concat(lang?['language:"'+lang+'$"']:[]).join(' ').trim()},
+ async search(q,st,sort,lang){
+  const qq=EH.q(q,lang);let url,top=false;
+  if(sort!=='new'&&!qq){top=true;const tl={today:15,week:13,all:11}[sort];st.page=st.page||0;url=`https://e-hentai.org/toplist.php?tl=${tl}&p=${st.page}`}
+  else url=`https://e-hentai.org/?f_search=${encodeURIComponent(qq)}${st.next?'&next='+st.next:''}`;
+  const html=await xget(url,{},'E-Hentai');
+  const seen=new Set(),ids=[];let m;const re=/e-hentai\.org\/g\/(\d+)\/([0-9a-f]{10})\//g;
+  while((m=re.exec(html))){if(!seen.has(m[1])){seen.add(m[1]);ids.push([+m[1],m[2]])}}
+  if(top){st.page++;st.done=!ids.length||st.page>=10}
+  else{const nx=html.match(/id="unext"[^>]*href="[^"]*[?&]next=(\d+)/)||html.match(/href="[^"]*[?&]next=(\d+)[^"]*"[^>]*id="unext"/);const prev=st.next;st.next=nx?nx[1]:null;st.done=!nx||!ids.length||st.next===prev}
+  const out=[];
+  for(let k=0;k<ids.length;k+=25){
+   const r=await xjson('https://api.e-hentai.org/api.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({method:'gdata',gidlist:ids.slice(k,k+25),namespace:1})},'E-Hentai');
+   out.push(...(r.gmetadata||[]).filter(x=>!x.error&&x.expunged!==true).map(EH.slim));
+  }
+  return out;
+ },
+ slim(x){const tg=(x.tags||[]).map(s=>{const i=s.indexOf(':');return i>0?[s.slice(0,i),s.slice(i+1)]:['tag',s]});
+  return{s:'eh',id:+x.gid,k:x.token,t:unent(x.title),jp:unent(x.title_jpn),cv:x.thumb,n:+x.filecount,tags:tg,lang:(tg.find(t=>t[0]==='language'&&t[1]!=='translated')||[])[1]||'',cat:x.category,at:(+x.posted||0)*1000,fv:0}},
+ async full(g){return g},
+ async links(g,i){
+  let c=EH.cache.get(uid(g));if(!c){c={per:0,l:[],img:{}};EH.cache.set(uid(g),c)}
+  if(c.l[i])return c;
+  const p=c.per?Math.floor(i/c.per):0;c.fl=c.fl||{};
+  if(!c.fl[p])c.fl[p]=xget(`https://e-hentai.org/g/${g.id}/${g.k}/?p=${p}&nw=always`,{},'E-Hentai').catch(e=>{delete c.fl[p];throw e});
+  const html=await c.fl[p];if(c.l[i])return c;
+  const re=/https:\/\/e-hentai\.org\/s\/([0-9a-f]+)\/(\d+)-(\d+)/g;let m,cnt=0;
+  while((m=re.exec(html))){const n=+m[3]-1;if(!c.l[n]){c.l[n]=m[0];cnt++}}
+  if(!c.per){c.per=cnt||20;if(!c.l[i]&&i>=c.per)return EH.links(g,i)}
+  return c;
+ },
+ async img(g,i){
+  const c=await EH.links(g,i);if(c.img[i])return c.img[i];
+  if(!c.l[i])throw new SrcErr('net','Could not find this page.','E-Hentai');
+  const html=await xget(c.l[i],{},'E-Hentai');
+  const m=html.match(/<img id="img" src="([^"]+)"/);if(!m)throw new SrcErr('net','Could not read this page.','E-Hentai');
+  return c.img[i]={url:unent(m[1]),alt:[]};
+ },
+ thumb:null,
+ link:g=>`https://e-hentai.org/g/${g.id}/${g.k}/`
+};
+
+/* ---------- demo source (?demo): fake galleries so the design can be checked without the sites ---------- */
+const DM=(key,name,hue)=>({key,name,home:'#',
+ async search(q,st){await new Promise(r=>setTimeout(r,250));const p=st.page||1;st.page=p+1;st.done=p>=3;
+  return Array.from({length:12},(_,j)=>{const id=key==='nh'?400000+p*100+j:2900000+p*100+j,n=8+((id*7)%30);
+   return{s:key,id,t:`${name} sample ${id}: ${['A rainy night at the shrine','Office after hours','Beach house weekend','The librarian\'s secret','Hot spring trip'][j%5]}`,jp:'サンプル',cv:svgUrl(id,hue,0),n,pg:'j'.repeat(n),
+    tags:[['language',j%3?'english':'japanese'],['artist','artist '+(j%4)],['female','big breasts'],['female',['stockings','glasses','swimsuit','maid'][j%4]],['male','sole male'],['parody','original']],lang:j%3?'english':'japanese',at:Date.now()-id,fv:j*37}})},
+ async full(g){return g},async img(g,i){await new Promise(r=>setTimeout(r,150));return{url:svgUrl(g.id,hue,i+1),alt:[]}},thumb:(g,i)=>svgUrl(g.id,hue,i+1),link:()=>'#'});
+function svgUrl(id,hue,pg){const h=(hue+id*37)%360;return'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 1000"><defs><linearGradient id="a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${h},60%,62%)"/><stop offset="1" stop-color="hsl(${(h+60)%360},55%,28%)"/></linearGradient></defs><rect width="700" height="1000" fill="url(#a)"/><circle cx="350" cy="420" r="${140+pg*3%90}" fill="#fff2"/><text x="350" y="900" font-size="64" font-family="sans-serif" fill="#fff" text-anchor="middle">${pg?'page '+pg:'#'+id}</text></svg>`)}
+const SRC=DEMO?{nh:DM('nh','nhentai',340),eh:DM('eh','E-Hentai',40)}:{nh:NH,eh:EH};
+
+/* ---------- blacklist + tag memory ---------- */
+const tagNames=g=>g.tags.flatMap(([ns,n])=>[n,ns+':'+n]);
+function blocked(g){const t=new Set(tagNames(g).map(x=>x.toLowerCase()));return S.black.some(l=>{const w=l.toLowerCase().split(',').map(x=>x.trim()).filter(Boolean);return w.length&&w.every(x=>t.has(x))})}
+function learnTags(list){for(const g of list)for(const [ns,n] of g.tags){if(ns==='language')continue;const k=ns+':'+n;S.tags[k]=(S.tags[k]||0)+1}
+ const ks=Object.keys(S.tags);if(ks.length>4000){ks.sort((a,b)=>S.tags[b]-S.tags[a]);const keep={};ks.slice(0,3000).forEach(k=>keep[k]=S.tags[k]);S.tags=keep}}
+const STARTER=['female:big breasts','female:sole female','male:sole male','female:nakadashi','female:stockings','female:glasses','female:schoolgirl uniform','female:blowjob','female:paizuri','female:ahegao','female:milf','female:netorare','female:anal','female:femdom','female:futanari','male:harem','female:x-ray','female:swimsuit','female:bunny girl','female:maid','female:elf','female:dark skin','other:full color','other:uncensored','female:mind break','female:kemonomimi','female:twintails','female:pantyhose','female:defloration','female:huge breasts','female:exhibitionism','female:yuri','parody:original','other:multi-work series'];
+
+/* ---------- browse ---------- */
+let view='browse',query='',items=[],gen=0,busy=false,lastErr=null,sts={};
+const active=()=>S.src==='all'?['nh','eh']:[S.src];
+const allDone=()=>active().every(k=>sts[k]?.done);
+async function load(reset){
+ if(reset){gen++;items=[];sts={};active().forEach(k=>sts[k]={});busy=false;lastErr=null;$('#wall').innerHTML='';window.scrollTo(0,0)}
+ active().forEach(k=>sts[k]=sts[k]||{});
+ if(busy||allDone())return;busy=true;const my=gen;
+ $('#sent').innerHTML='<div class="spin" aria-label="Loading"></div>';
+ const res=await Promise.all(active().filter(k=>!sts[k].done).map(k=>SRC[k].search(query,sts[k],S.sort,S.lang).then(l=>({k,l}),e=>({k,e}))));
+ if(my!==gen)return;busy=false;
+ const errs=res.filter(r=>r.e);errs.forEach(r=>{sts[r.k].done=true;sts[r.k].err=r.e});
+ const lists=res.filter(r=>r.l).map(r=>r.l);const merged=[];
+ for(let i=0;lists.some(l=>i<l.length);i++)lists.forEach(l=>{if(l[i])merged.push(l[i])});
+ learnTags(merged);save();
+ const have=new Set(items.map(uid));
+ const fresh=merged.filter(g=>!have.has(uid(g))&&!blocked(g));
+ items.push(...fresh);$('#wall').insertAdjacentHTML('beforeend',fresh.map(g=>book(g,'b')).join(''));wireImgs($('#wall'));
+ note();
+ if(!items.length&&allDone()){
+  const e=errs[0]?.e;lastErr=e||null;
+  $('#wall').innerHTML=e?errBox(e):`<div class="empty"><h2>Nothing found</h2><p>Nothing matches ${esc(query||'these filters')}. Try fewer tags, another language, or check your blacklist in Library.</p></div>`;
+  $('#sent').textContent='';bindErr();return}
+ $('#sent').textContent=allDone()?"You've reached the end":'';
+ if(!allDone()&&fresh.length<6)requestAnimationFrame(()=>{if(nearEnd())load()});
+}
+function note(){
+ const bits=[];
+ for(const k of active())if(sts[k]?.err&&items.length)bits.push(`${SRC[k].name} didn't load: ${sts[k].err.message}`);
+ if(S.sort!=='new'&&query&&active().includes('eh'))bits.push('E-Hentai sorts searches by newest only.');
+ const n=$('#note');n.textContent=bits.join(' ');n.classList.toggle('hide',!bits.length);
+}
+function errBox(e){
+ if(e.kind==='helper')return`<div class="empty"><h2>Install the helper first</h2><p>Doujin sites don't let other websites read them, so Shiori uses a small free add-on that fetches pages from your own phone. It takes about two minutes to set up.</p><button class="btn p" data-go="lib">Show me how</button></div>`;
+ if(e.kind==='check')return`<div class="empty"><h2>${esc(e.site)} wants a quick check</h2><p>Open ${esc(e.site)} in this browser, let its security check finish, then come back and try again.</p><div class="acts" style="justify-content:center"><a class="btn" href="${e.site==='nhentai'?'https://nhentai.net/':'https://e-hentai.org/'}" target="_blank" rel="noopener">Open ${esc(e.site)}</a><button class="btn p" data-retry>Try again</button></div></div>`;
+ return`<div class="empty"><h2>Couldn't load galleries</h2><p>${esc(e.message)}</p><button class="btn p" data-retry>Try again</button></div>`;
+}
+function bindErr(){document.querySelectorAll('[data-retry]').forEach(b=>b.onclick=()=>load(true));document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go))}
+const nearEnd=()=>$('#sent').getBoundingClientRect().top<innerHeight*2.2;
+new IntersectionObserver(es=>{if(es[0].isIntersecting&&view==='browse')load()},{rootMargin:'1200px 0px'}).observe($('#sent'));
+
+function book(g,w){
+ const r=S.read[uid(g)],pc=r&&g.n?Math.min(100,Math.round((r.p+1)/g.n*100)):0;
+ return `<button class="bk" data-w="${w}" data-u="${esc(uid(g))}" aria-label="${esc(g.t)}">
+  <span class="cv"><img src="${esc(g.cv)}" loading="lazy" decoding="async" alt="" referrerpolicy="no-referrer">
+  <span class="bd"><span class="pill ${g.s}">${g.s==='nh'?'NH':'EH'}</span>${g.lang&&g.lang!=='japanese'?`<span class="pill">${esc(g.lang.slice(0,2).toUpperCase())}</span>`:''}</span>
+  <span class="pill pg">${+g.n}p</span><span class="hv ${FAV.has(uid(g))?'':'hide'}">${icon('i-h')}</span>${pc?`<span class="prog" style="width:${pc}%"></span>`:''}</span>
+  <span class="tt">${esc(g.t)}</span></button>`;
+}
+function wireImgs(root){root.querySelectorAll('img:not([data-b])').forEach(im=>{im.dataset.b=1;const ok=()=>im.classList.add('ok');im.onload=ok;im.onerror=()=>{const cv=im.closest('.cv');if(cv)cv.classList.add('bad')};if(im.complete&&im.naturalWidth)ok()})}
+const lists={b:()=>items,f:()=>favCache,r:()=>Object.values(S.read).sort((a,b)=>b.at-a.at).map(x=>x.g)};
+const findG=(w,u)=>(lists[w]?.()||[]).find(g=>uid(g)===u)||S.favs.find(g=>uid(g)===u)||S.read[u]?.g;
+
+/* tap opens details, hold favorites */
+let lpT,lpFired=false,lpXY;
+document.addEventListener('pointerdown',e=>{const t=e.target.closest('.bk');if(!t)return;lpFired=false;lpXY=[e.clientX,e.clientY];
+ lpT=setTimeout(()=>{lpFired=true;const g=findG(t.dataset.w,t.dataset.u);if(g){toggleFav(g);burst(t.querySelector('.cv'))}},480)});
+document.addEventListener('pointermove',e=>{if(lpXY&&Math.hypot(e.clientX-lpXY[0],e.clientY-lpXY[1])>10)clearTimeout(lpT)});
+['pointerup','pointercancel'].forEach(ev=>document.addEventListener(ev,()=>{clearTimeout(lpT);lpXY=null}));
+document.addEventListener('contextmenu',e=>{if(e.target.closest('.bk'))e.preventDefault()});
+document.addEventListener('click',e=>{const t=e.target.closest('.bk');if(!t)return;if(lpFired){lpFired=false;return}const g=findG(t.dataset.w,t.dataset.u);if(g)openDetails(g)});
+function burst(el){const b=document.createElement('span');b.className='burst';b.innerHTML=icon('i-h');el.appendChild(b);setTimeout(()=>b.remove(),700)}
+
+/* ---------- favorites ---------- */
+function toggleFav(g){
+ const u=uid(g),has=FAV.has(u);
+ if(has)S.favs=S.favs.filter(f=>uid(f)!==u);else S.favs.unshift({...g,fat:Date.now()});
+ save();FAV=new Set(S.favs.map(uid));
+ document.querySelectorAll(`.bk[data-u="${CSS.escape(u)}"] .hv`).forEach(h=>h.classList.toggle('hide',has));
+ toast(has?'Removed from favorites':'Saved to favorites');countFavs();paintFavBtns();
+ if(view==='favs')renderFavs();
+}
+function countFavs(){$('#fn').textContent=S.favs.length?'('+S.favs.length+')':''}
+let favCache=[];
+function renderFavs(){
+ const f=$('#ff').value.trim().toLowerCase();
+ let l=S.favs.filter(g=>!f||(g.t+' '+g.jp+' '+tagNames(g).join(' ')).toLowerCase().includes(f));
+ const s=$('#fs').value;if(s==='old')l=[...l].reverse();if(s==='read')l=[...l].sort((a,b)=>(S.read[uid(b)]?.at||0)-(S.read[uid(a)]?.at||0));
+ favCache=l;const w=$('#fwall');
+ w.innerHTML=l.length?l.map(g=>book(g,'f')).join(''):S.favs.length?'<div class="empty"><h2>No matches</h2><p>None of your favorites match that.</p></div>':'<div class="empty"><h2>No favorites yet</h2><p>Press and hold a cover in Browse, or tap the heart on a gallery, to keep it here.</p></div>';
+ wireImgs(w);
+}
+$('#ff').oninput=renderFavs;$('#fs').onchange=renderFavs;
+
+/* ---------- details ---------- */
+let cur=null;
+const NSORD=[['artist','Artist'],['group','Group'],['parody','Parody'],['character','Characters'],['female','Female'],['male','Male'],['mixed','Mixed'],['tag','Tags'],['other','Other'],['category','Category'],['language','Language']];
+async function openDetails(g){
+ cur=g;paintDetails(g);$('#dt').classList.remove('hide');$('#dt').scrollTop=0;document.body.style.overflow='hidden';
+ if(location.hash!=='#g')history.pushState(null,'','#g');
+ try{const f=await SRC[g.s].full(g);if(cur===g&&f!==g){cur=f;paintDetails(f)}}catch(e){}
+}
+function paintDetails(g){
+ const u=uid(g),r=S.read[u],src=SRC[g.s];
+ const groups=NSORD.map(([k,h])=>[h,g.tags.filter(t=>t[0]===k)]).filter(x=>x[1].length);
+ const th=src.thumb&&g.pg?.length?g.pg.split('').slice(0,60).map((_,i)=>`<button data-pg="${i}" aria-label="Page ${i+1}"><img src="${esc(src.thumb(g,i))}" loading="lazy" alt="" referrerpolicy="no-referrer"><span class="pill">${i+1}</span></button>`).join(''):'';
+ $('#dt').innerHTML=`<div class="bar"><button class="ib" data-a="x" aria-label="Back">${icon('i-l')}</button><a class="ib" href="${esc(src.link(g))}" target="_blank" rel="noopener noreferrer" aria-label="Open on ${esc(src.name)}">${icon('i-o')}</a></div>
+ <div class="hero"><div class="blur" style="background-image:url('${esc(g.cv)}')"></div><span class="cv"><img class="ok" src="${esc(g.cv)}" alt="" referrerpolicy="no-referrer"></span>
+  <div><h1>${esc(g.t)}</h1>${g.jp&&g.jp!==g.t?`<p class="jp">${esc(g.jp)}</p>`:''}<div class="meta"><span class="pill ${g.s}">${esc(src.name)}</span><span class="pill">${+g.n} pages</span>${g.fv?`<span class="pill">${fmtN(g.fv)} ♥</span>`:''}${g.at?`<span class="pill">${new Date(g.at).toLocaleDateString()}</span>`:''}</div></div></div>
+ <div class="sec"><p class="h" style="margin:0">Tap a tag to search it. Hold a tag to add it to your search.</p>
+ ${groups.map(([h,l])=>`<h3>${h}</h3><div class="chips">${l.map(([ns,n])=>`<button class="chip nx" data-t="${esc(ns+':'+n)}"><span>${esc(n)}</span></button>`).join('')}</div>`).join('')}
+ ${th?`<h3>Pages</h3><div class="thumbs">${th}</div>`:''}</div>
+ <div class="read"><button class="btn sq ${FAV.has(u)?'on':''}" data-a="fav" aria-label="${FAV.has(u)?'Remove from favorites':'Save to favorites'}">${icon('i-h')}</button>
+  ${r&&r.p>0?`<button class="btn" data-a="read0">From start</button><button class="btn p" data-a="resume">Resume page ${r.p+1}</button>`:`<button class="btn p" data-a="read0">${icon('i-r')}Read</button>`}</div>`;
+}
+function closeDetails(fromPop){if($('#dt').classList.contains('hide'))return;$('#dt').classList.add('hide');document.body.style.overflow='';cur=null;if(!fromPop&&location.hash==='#g'){skipPop++;history.back()}if(view==='favs')renderFavs()}
+let chipT,chipHeld=false;
+$('#dt').addEventListener('pointerdown',e=>{const c=e.target.closest('[data-t]');if(!c)return;chipHeld=false;chipT=setTimeout(()=>{chipHeld=true;addToSearch(c.dataset.t)},480)});
+['pointerup','pointercancel','pointerleave'].forEach(ev=>$('#dt').addEventListener(ev,()=>clearTimeout(chipT)));
+$('#dt').addEventListener('contextmenu',e=>{if(e.target.closest('[data-t]'))e.preventDefault()});
+$('#dt').addEventListener('click',e=>{
+ const c=e.target.closest('[data-t]'),a=e.target.closest('[data-a]'),p=e.target.closest('[data-pg]');const g=cur;if(!g)return;
+ if(c){if(chipHeld){chipHeld=false;return}closeDetails();go('browse');search(tokStr(c.dataset.t))}
+ if(p)openReader(g,+p.dataset.pg);
+ if(!a)return;const k=a.dataset.a;
+ if(k==='x')closeDetails();if(k==='fav')toggleFav(g);if(k==='read0')openReader(g,0);if(k==='resume')openReader(g,S.read[uid(g)].p);
+});
+function paintFavBtns(){const b=$('#dt [data-a=fav]');if(b&&cur){const on=FAV.has(uid(cur));b.classList.toggle('on',on);b.setAttribute('aria-label',on?'Remove from favorites':'Save to favorites')}$('#vf').classList.toggle('on',!!(rd.g&&FAV.has(uid(rd.g))))}
+const tokStr=t=>{const i=t.indexOf(':');const ns=t.slice(0,i),v=t.slice(i+1);return ns+':'+(/\s/.test(v)?'"'+v+'"':v)};
+function addToSearch(t){const s=tokStr(t);const q2=query.includes(s)?query:(query+' '+s).trim();toast('Searching '+q2);closeDetails();go('browse');search(q2)}
+
+/* ---------- reader ---------- */
+const rd={g:null,i:0,io:null};const trk=$('#trk');
+function openReader(g,start){
+ rd.g=g;rd.i=-1;trk.innerHTML=Array.from({length:g.n},(_,k)=>`<div class="sl" data-k="${k}"></div>`).join('');
+ $('#vw').classList.remove('hide','bare');document.body.style.overflow='hidden';
+ $('#vc').textContent=g.t;$('#vr').max=g.n;$('#vn').textContent=g.n;paintFavBtns();applyMode();
+ rd.io?.disconnect();rd.io=new IntersectionObserver(es=>es.forEach(en=>{if(en.isIntersecting)fill(+en.target.dataset.k)}),{root:trk,rootMargin:'150% 150%'});
+ [...trk.children].forEach(s=>rd.io.observe(s));
+ requestAnimationFrame(()=>{toPage(start,false);sync(true)});
+ if(location.hash!=='#read')history.pushState(null,'','#read');
+}
+function applyMode(){
+ trk.classList.toggle('vert',S.mode==='vert');trk.classList.toggle('rtl',S.mode==='rtl');
+ document.querySelectorAll('[data-m]').forEach(b=>{b.classList.toggle('on',b.dataset.m===S.mode);b.setAttribute('aria-pressed',b.dataset.m===S.mode)});
+}
+document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{const k=Math.max(rd.i,0);S.mode=b.dataset.m;save();applyMode();requestAnimationFrame(()=>toPage(k,false))});
+function closeReader(fromPop){if($('#vw').classList.contains('hide'))return;$('#vw').classList.add('hide');rd.io?.disconnect();trk.innerHTML='';if($('#dt').classList.contains('hide'))document.body.style.overflow='';if(cur)paintDetails(cur);if(!fromPop&&location.hash==='#read'){skipPop++;history.back()}}
+let skipPop=0;
+addEventListener('popstate',()=>{if(skipPop){skipPop--;return}if(!$('#vw').classList.contains('hide'))closeReader(true);else if(!$('#dt').classList.contains('hide'))closeDetails(true)});
+async function fill(k){
+ const sl=trk.children[k],g=rd.g;if(!sl||sl.dataset.f)return;sl.dataset.f=1;
+ sl.innerHTML='<div class="spin"></div>';
+ try{
+  const o=await SRC[g.s].img(g,k);if(rd.g!==g)return;
+  const im=new Image();im.decoding='async';im.referrerPolicy='no-referrer';im.alt='Page '+(k+1);let alt=[...o.alt];
+  im.onload=()=>sl.querySelector('.spin')?.remove();
+  im.onerror=()=>{if(alt.length){im.src=alt.shift();return}failSlide(sl,k,'This page image was blocked.')};
+  im.src=o.url;sl.appendChild(im);
+ }catch(e){failSlide(sl,k,e.message)}
+}
+function failSlide(sl,k,msg){sl.innerHTML=`<div class="err">${esc(msg)}<button class="btn p" data-rt="${k}">Retry page</button></div>`}
+trk.addEventListener('click',e=>{const b=e.target.closest('[data-rt]');if(b){e.stopPropagation();const sl=trk.children[+b.dataset.rt];delete sl.dataset.f;fill(+b.dataset.rt);return}
+ if(S.mode!=='vert'){const x=e.clientX/innerWidth;const dir=S.mode==='rtl'?-1:1;if(x<.3){toPage(rd.i-dir,true);return}if(x>.7){toPage(rd.i+dir,true);return}}
+ $('#vw').classList.toggle('bare')},true);
+function curPage(){
+ if(S.mode==='vert'){const mid=trk.scrollTop+trk.clientHeight/2;const c=trk.children;let lo=0,hi=c.length-1;while(lo<hi){const m=(lo+hi+1)>>1;if(c[m].offsetTop<=mid)lo=m;else hi=m-1}return lo}
+ return Math.round(Math.abs(trk.scrollLeft)/Math.max(1,trk.clientWidth));
+}
+function toPage(k,smooth){k=Math.max(0,Math.min(rd.g.n-1,k));const sl=trk.children[k];if(!sl)return;
+ if(S.mode==='vert')trk.scrollTo({top:sl.offsetTop,behavior:smooth?'smooth':'instant'});
+ else{const w=trk.clientWidth*k;trk.scrollTo({left:S.mode==='rtl'?-w:w,behavior:smooth?'smooth':'instant'})}
+ fill(k);}
+function sync(force){
+ const k=curPage();if(k===rd.i&&!force)return;rd.i=k;
+ $('#vp').textContent=k+1;$('#vr').value=k+1;
+ const g=rd.g;S.read[uid(g)]={p:k,at:Date.now(),g:{...g,fat:undefined}};
+ const ks=Object.keys(S.read);if(ks.length>200){ks.sort((a,b)=>S.read[a].at-S.read[b].at).slice(0,ks.length-200).forEach(x=>delete S.read[x])}
+ clearTimeout(sync.t);sync.t=setTimeout(save,600);
+ if(S.mode!=='vert')[...trk.children].forEach((sl,j)=>{if(Math.abs(j-k)>4&&sl.dataset.f){sl.innerHTML='';delete sl.dataset.f}});
+}
+let scT;trk.addEventListener('scroll',()=>{clearTimeout(scT);scT=setTimeout(()=>sync(false),80)},{passive:true});
+$('#vr').oninput=e=>{$('#vp').textContent=e.target.value};$('#vr').onchange=e=>toPage(+e.target.value-1,false);
+$('#vx').onclick=()=>closeReader();$('#vf').onclick=()=>{if(rd.g)toggleFav(rd.g)};
+addEventListener('keydown',e=>{
+ if($('#vw').classList.contains('hide')){if(e.key==='Escape'&&!$('#dt').classList.contains('hide'))closeDetails();return}
+ if(e.key==='Escape')closeReader();
+ const d=S.mode==='rtl'?-1:1;
+ if(e.key==='ArrowRight'){e.preventDefault();toPage(rd.i+d,true)}if(e.key==='ArrowLeft'){e.preventDefault();toPage(rd.i-d,true)}
+});
+
+/* ---------- search + autocomplete ---------- */
+const q=$('#q');
+function search(text){
+ query=(text??q.value).trim().replace(/\s+/g,' ');q.value=query;hideAc();q.blur();
+ if(query){S.hist=[query,...S.hist.filter(h=>h!==query)].slice(0,25);save()}
+ starState();load(true);
+}
+$('#sf').onsubmit=e=>{e.preventDefault();if(acSel>=0&&acItems[acSel]){pickAc(acSel);return}search()};
+$('#clr').onclick=()=>{q.value='';q.focus();hideAc()};
+function starState(){const on=!!query&&S.saved.includes(query);$('#star').classList.toggle('on',on);$('#star').setAttribute('aria-label',on?'Remove saved search':'Save this search')}
+$('#star').onclick=()=>{const t=q.value.trim();if(!t){toast('Type a search first');return}
+ if(S.saved.includes(t)){S.saved=S.saved.filter(x=>x!==t);toast('Search removed')}else{S.saved.unshift(t);toast('Search saved to Library')}
+ save();query=t;starState()};
+let acT,acItems=[],acSel=-1;
+q.addEventListener('input',()=>{clearTimeout(acT);acT=setTimeout(suggest,120)});
+q.addEventListener('keydown',e=>{if($('#ac').classList.contains('hide'))return;
+ if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();acSel=(acSel+(e.key==='ArrowDown'?1:-1)+acItems.length)%acItems.length;paintAc()}
+ if(e.key==='Escape')hideAc()});
+q.addEventListener('blur',()=>setTimeout(hideAc,150));
+function lastTok(){const v=q.value,m=v.match(/(-?)([^\s"]*)$/);return m&&!/"[^"]*$/.test(v.slice(0,m.index))?{pre:m[1],t:m[2],at:m.index}:null}
+function suggest(){
+ const lt=lastTok();if(!lt||lt.t.length<2){hideAc();return}
+ const t=lt.t.toLowerCase().replace(/^[a-z]+:/,'');if(t.length<2){hideAc();return}
+ const pool=new Map(STARTER.map(k=>[k,0]));for(const k in S.tags)pool.set(k,S.tags[k]);
+ acItems=[...pool].map(([k,n])=>{const i=k.indexOf(':');const v=k.slice(i+1);const w=v.split(' ').some(x=>x.startsWith(t))||v.startsWith(t);return w?{k,ns:k.slice(0,i),v,n,pre:lt.pre,at:lt.at,sc:(v.startsWith(t)?1e6:0)+n}:null}).filter(Boolean).sort((a,b)=>b.sc-a.sc).slice(0,8);
+ acSel=-1;if(!acItems.length){hideAc();return}paintAc();
+}
+function paintAc(){
+ $('#ac').innerHTML=acItems.map((x,i)=>`<button type="button" role="option" data-k="${i}" class="${i===acSel?'sel':''}"><span class="ns">${esc(x.ns)}</span><b>${esc(x.pre+x.v)}</b>${x.n?`<small>${fmtN(x.n)} seen</small>`:''}</button>`).join('');
+ $('#ac').classList.remove('hide');
+}
+function hideAc(){$('#ac').classList.add('hide');acItems=[];acSel=-1}
+$('#ac').addEventListener('pointerdown',e=>e.preventDefault());
+$('#ac').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(b)pickAc(+b.dataset.k)});
+function pickAc(k){const x=acItems[k];q.value=q.value.slice(0,x.at)+x.pre+tokStr(x.k)+' ';hideAc();q.focus()}
+
+/* ---------- filters ---------- */
+function paintFilters(){
+ document.querySelectorAll('[data-s]').forEach(b=>b.setAttribute('aria-pressed',S.src===b.dataset.s));
+ document.querySelectorAll('[data-o]').forEach(b=>b.setAttribute('aria-pressed',S.sort===b.dataset.o));
+ document.querySelectorAll('[data-g]').forEach(b=>b.setAttribute('aria-pressed',S.lang===b.dataset.g));
+}
+$('#filters').addEventListener('click',e=>{
+ const s=e.target.closest('[data-s]'),o=e.target.closest('[data-o]'),g=e.target.closest('[data-g]');
+ if(s)S.src=s.dataset.s;if(o)S.sort=o.dataset.o;if(g)S.lang=g.dataset.g;
+ if(s||o||g){save();paintFilters();load(true)}
+});
+
+/* ---------- library ---------- */
+const HELPER=new URL('shiori-bridge.user.js',location.href).href;
+function renderLib(){
+ const chips=(arr,kind,empty)=>arr.length?`<div class="chips">${arr.map((t,i)=>`<span class="chip"><button data-run="${esc(t)}" style="min-height:38px;max-width:62vw">${esc(t)}</button><button class="x" data-del="${kind}" data-i="${i}" aria-label="Remove ${esc(t)}">${icon('i-x')}</button></span>`).join('')}</div>`:`<p class="h">${empty}</p>`;
+ const cont=lists.r().slice(0,12);
+ $('#lib').innerHTML=`
+ <h2>Helper</h2>
+ <div class="card"><div class="status"><span class="dot ${BR.ok?'ok':'no'}"></span>${BR.ok?'Helper is on. Searches go out from this phone.':'Helper not found in this browser.'}</div>
+ ${BR.ok?'':`<p class="h" style="margin:10px 2px 0">nhentai and E-Hentai block other websites from reading them, so Shiori needs a small add-on that fetches pages for it, the same way your browser would. It only runs on this site and only talks to those two sites.</p>
+ <label class="l">On iPhone (Safari)</label><ol class="steps"><li>Install the free <b>Userscripts</b> app from the App Store.</li><li>In Settings, Apps, Safari, Extensions, turn on Userscripts and allow it on all websites.</li><li>Open <a href="${esc(HELPER)}" style="color:var(--acc)">the helper script</a> in Safari, tap the puzzle icon in the address bar, then Userscripts, then Install.</li><li>Come back here and reload.</li></ol>
+ <label class="l">On Android</label><ol class="steps"><li>Use Firefox and add the <b>Violentmonkey</b> extension.</li><li>Open <a href="${esc(HELPER)}" style="color:var(--acc)">the helper script</a> and tap Install.</li><li>Come back here and reload.</li></ol>`}
+ <p class="h" style="margin:12px 2px 0">If a site shows a security check, open <a href="https://nhentai.net/" target="_blank" rel="noopener" style="color:var(--acc)">nhentai</a> or <a href="https://e-hentai.org/" target="_blank" rel="noopener" style="color:var(--acc)">E-Hentai</a> once in this browser, let it finish, then come back.</p></div>
+ ${cont.length?`<h2>Continue reading</h2><div class="shelf">${cont.map(g=>book(g,'r')).join('')}</div>`:''}
+ <h2>Saved searches</h2>${chips(S.saved,'saved','Tap the star in the search bar to keep a search here.')}
+ <h2>Recent searches</h2>${chips(S.hist.slice(0,15),'hist','Your last searches show up here.')}
+ ${S.hist.length?'<div class="acts" style="margin-top:8px"><button class="btn" id="clrh">Clear recent</button></div>':''}
+ <h2>Blacklist</h2><p class="h">Galleries with these tags are hidden everywhere. One rule per line. Put several tags on a line, separated by commas, to hide only galleries that have all of them.</p>
+ <div class="card"><textarea id="bl" spellcheck="false" autocapitalize="none" aria-label="Blacklisted tags">${esc(S.black.join('\n'))}</textarea><div class="acts"><button class="btn p" id="blsave">Save blacklist</button></div></div>
+ <h2>Backup</h2><p class="h">Favorites, reading progress, searches and blacklist live in this browser only. Download a backup before clearing your browser or switching phones.</p>
+ <div class="card"><div class="acts" style="margin-top:0"><button class="btn p" id="exp">Download backup</button><label class="btn" for="imp">Restore backup</label><input type="file" id="imp" accept=".json,application/json" class="hide"></div></div>
+ <p class="h" style="margin-top:28px">${S.favs.length} favorite${S.favs.length===1?'':'s'} saved on this device.${DEMO?' Demo mode: sample galleries, nothing is fetched.':''}</p>`;
+ wireImgs($('#lib'));
+}
+$('#lib').addEventListener('click',e=>{
+ const run=e.target.closest('[data-run]'),del=e.target.closest('[data-del]'),id=e.target.id;
+ if(run){go('browse');search(run.dataset.run)}
+ if(del){S[del.dataset.del].splice(+del.dataset.i,1);save();renderLib();starState()}
+ if(id==='clrh'){S.hist=[];save();renderLib()}
+ if(id==='blsave'){S.black=$('#bl').value.split('\n').map(x=>x.trim()).filter(Boolean);save();toast('Blacklist saved');load(true)}
+ if(id==='exp'){const b=new Blob([JSON.stringify({app:'shiori',v:1,favs:S.favs,saved:S.saved,hist:S.hist,black:S.black,read:S.read,mode:S.mode},null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='shiori-backup-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+});
+$('#lib').addEventListener('change',async e=>{if(e.target.id!=='imp')return;const f=e.target.files[0];if(!f)return;
+ try{const d=JSON.parse(await f.text());if(d.app!=='shiori')throw 0;
+  const have=new Set(S.favs.map(uid));S.favs=[...S.favs,...(d.favs||[]).filter(g=>!have.has(uid(g)))];
+  S.saved=[...new Set([...S.saved,...(d.saved||[])])];S.black=[...new Set([...S.black,...(d.black||[])])];S.read={...(d.read||{}),...S.read};
+  save();FAV=new Set(S.favs.map(uid));countFavs();renderLib();toast('Backup restored')}catch(_){toast("That file isn't a Shiori backup")}});
+
+/* ---------- tabs ---------- */
+function go(v){
+ view=v;document.querySelectorAll('nav.tabs button').forEach(b=>b.dataset.v===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
+ $('#hdr').classList.toggle('hide',v!=='browse');
+ ['browse','favs','lib'].forEach(k=>$('#v-'+k).classList.toggle('hide',k!==v));
+ if(v==='favs')renderFavs();if(v==='lib')renderLib();window.scrollTo(0,0);
+}
+document.querySelectorAll('nav.tabs button').forEach(b=>b.onclick=()=>{if(b.dataset.v===view){window.scrollTo({top:0,behavior:'smooth'});return}go(b.dataset.v)});
+
+/* ---------- start ---------- */
+if(location.hash)history.replaceState(null,'',location.pathname+location.search);
+paintFilters();countFavs();starState();
+setTimeout(()=>load(true),BR.ok||DEMO?0:1200);
+</script>
+</body>
+</html>
