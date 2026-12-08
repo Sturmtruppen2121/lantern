@@ -254,10 +254,12 @@ async function xget(url,opt={},site){
   try{const f=await fetch(url,{method:opt.method||'GET',body:opt.body,headers:opt.headers,credentials:'omit'});r={status:f.status,text:await f.text()}}
   catch(e){throw new SrcErr('helper','This site only answers through the helper.',site)}
  }
- const t=r.text||'';
- if(r.status===403||r.status===429||r.status===503||/cf-chl|challenge-platform|Just a moment|anubis|techaro/i.test(t.slice(0,4000)))
+ const t=r.text||'',head=t.slice(0,4000);
+ if(r.status===429)throw new SrcErr('net',`${site} says too many requests. Wait a minute, then try again.`,site);
+ if(/cf-chl|challenge-platform|Just a moment|anubis|techaro|cf-mitigated/i.test(head)||(r.status===503&&/<html/i.test(head))||(r.status===403&&/<html/i.test(head)))
   throw new SrcErr('check',`${site} asked for a security check.`,site);
- if(r.status>=400)throw new SrcErr('net',`${site} answered with error ${r.status}.`,site);
+ if(r.status>=400){let d='';try{const j=JSON.parse(t);d=j.detail||j.error||j.message||''}catch(_){}
+  throw new SrcErr('net',`${site} answered with error ${r.status}${d?': '+(typeof d==='string'?d:JSON.stringify(d)).slice(0,160):''}.`,site)}
  return t;
 }
 const xjson=async(u,o,site)=>{const t=await xget(u,o,site);try{return JSON.parse(t)}catch(e){throw new SrcErr('net',`${site} sent something unexpected. It may have changed how it works.`,site)}};
@@ -267,28 +269,26 @@ const TOK=/(-?)([a-z]+):"([^"]+)"|(-?)([a-z]+):(\S+)|(\S+)/g;
 function tokens(q){const out=[];let m;TOK.lastIndex=0;while((m=TOK.exec(q))){if(m[2])out.push({neg:!!m[1],ns:m[2],v:m[3]});else if(m[5])out.push({neg:!!m[4],ns:m[5],v:m[6]});else out.push({w:m[7]})}return out}
 const TAGNS=new Set(['female','male','mixed','other','tag']);
 
-/* ---------- nhentai ---------- */
-const EXT={j:'jpg',p:'png',g:'gif',w:'webp'};
+/* ---------- nhentai (API v2, nhentai.net/api/v2/docs) ---------- */
+const NHL={12227:'english',6346:'japanese',29963:'chinese'};
+const nhHosts=(h,path)=>[1,2,3,4].map(n=>`https://${h}${n}.nhentai.net/${path}`);
 const NH={
  key:'nh',name:'nhentai',home:'https://nhentai.net/',
- q(q,lang){return tokens(q).map(t=>t.w?t.w:(t.neg?'-':'')+(TAGNS.has(t.ns)?'tag':t.ns)+':"'+t.v+'"').concat(lang?['language:"'+lang+'"']:[]).join(' ').trim()},
+ q(q,lang){const neg=S.black.filter(l=>!l.includes(',')).map(l=>{const t=l.trim().replace(/^[a-z]+:/,'');return '-tag:"'+t+'"'});
+  return tokens(q).map(t=>t.w?t.w:(t.neg?'-':'')+(TAGNS.has(t.ns)?'tag':t.ns)+':"'+t.v+'"').concat(lang?['language:"'+lang+'"']:[]).concat(neg).join(' ').trim()},
  async search(q,st,sort,lang){
-  const page=st.page||1,qq=NH.q(q,lang);let url;
-  if(!qq&&sort==='new')url=`https://nhentai.net/api/galleries/all?page=${page}`;
-  else url=`https://nhentai.net/api/galleries/search?query=${encodeURIComponent(qq||'pages:>0')}&page=${page}&sort=${{new:'date',today:'popular-today',week:'popular-week',all:'popular'}[sort]}`;
-  const r=await xjson(url,{},'nhentai');
+  const page=st.page||1;let qq=NH.q(q,lang);if(!tokens(q).length&&!lang)qq=('pages:>0 '+qq).trim();
+  const r=await xjson(`https://nhentai.net/api/v2/search?query=${encodeURIComponent(qq)}&sort=${{new:'date',today:'popular-today',week:'popular-week',all:'popular'}[sort]}&page=${page}`,{},'nhentai');
   st.page=page+1;st.done=!r.result?.length||page>=(r.num_pages||page);
-  return (r.result||[]).map(NH.slim);
+  return (r.result||[]).map(x=>{const lid=(x.tag_ids||[]).find(i=>NHL[i]);
+   return{s:'nh',id:+x.id,m:String(x.media_id),t:unent(x.english_title||x.japanese_title||''),jp:unent(x.japanese_title||''),cv:`https://t.nhentai.net/${x.thumbnail}`,cva:nhHosts('t',x.thumbnail),n:x.num_pages,tags:[],lang:lid?NHL[lid]:'',at:0,fv:0}});
  },
- slim(g){
-  const im=g.images||{},pg=(im.pages||[]).map(p=>p.t||'j').join(''),tg=(g.tags||[]).map(t=>[t.type,t.name]);
-  const ct=(im.thumbnail||im.cover||{}).t||'j';
-  return{s:'nh',id:+g.id,m:String(g.media_id),t:unent(g.title?.english||g.title?.pretty||''),jp:unent(g.title?.japanese||''),cv:`https://t.nhentai.net/galleries/${g.media_id}/thumb.${EXT[ct]||'jpg'}`,
-   n:g.num_pages||pg.length,pg,tags:tg,lang:(tg.find(t=>t[0]==='language'&&t[1]!=='translated')||[])[1]||'',at:(g.upload_date||0)*1000,fv:g.num_favorites||0};
- },
- async full(g){if(g.pg&&g.pg.length===g.n)return g;return NH.slim(await xjson(`https://nhentai.net/api/gallery/${g.id}`,{},'nhentai'))},
- async img(g,i){const e=EXT[g.pg[i]]||'jpg',p=`/galleries/${g.m}/${i+1}.${e}`;return{url:'https://i.nhentai.net'+p,alt:['https://i1.nhentai.net'+p,'https://i2.nhentai.net'+p,'https://i3.nhentai.net'+p]}},
- thumb(g,i){const e=EXT[g.pg[i]]||'jpg';return `https://t.nhentai.net/galleries/${g.m}/${i+1}t.${e}`},
+ async full(g){if(g.pp)return g;const d=await xjson(`https://nhentai.net/api/v2/galleries/${g.id}`,{},'nhentai');
+  const tg=(d.tags||[]).map(t=>[t.type,t.name]);
+  return{...g,t:unent(d.title?.english||d.title?.pretty||g.t),jp:unent(d.title?.japanese||g.jp),n:d.num_pages||(d.pages||[]).length,tags:tg,lang:(tg.find(t=>t[0]==='language'&&t[1]!=='translated')||[])[1]||g.lang,
+   fv:d.num_favorites||0,at:(d.upload_date||0)*1000,pp:(d.pages||[]).sort((a,b)=>a.number-b.number).map(p=>[p.path,p.thumbnail||''])}},
+ async img(g,i){if(!g.pp){g._f=g._f||NH.full(g).catch(e=>{g._f=null;throw e});const f=await g._f;g.pp=f.pp}const p=g.pp[i]?.[0];if(!p)throw new SrcErr('net','Could not find this page.','nhentai');return{url:'https://i.nhentai.net/'+p,alt:nhHosts('i',p)}},
+ thumb(g,i){const p=g.pp?.[i];return p&&p[1]?'https://t.nhentai.net/'+p[1]:''},
  link:g=>`https://nhentai.net/g/${g.id}/`
 };
 
@@ -398,12 +398,12 @@ new IntersectionObserver(es=>{if(es[0].isIntersecting&&view==='browse')load()},{
 function book(g,w){
  const r=S.read[uid(g)],pc=r&&g.n?Math.min(100,Math.round((r.p+1)/g.n*100)):0;
  return `<button class="bk" data-w="${w}" data-u="${esc(uid(g))}" aria-label="${esc(g.t)}">
-  <span class="cv"><img src="${esc(g.cv)}" loading="lazy" decoding="async" alt="" referrerpolicy="no-referrer">
+  <span class="cv"><img src="${esc(g.cv)}" data-alt="${esc((g.cva||[]).join(' '))}" loading="lazy" decoding="async" alt="" referrerpolicy="no-referrer">
   <span class="bd"><span class="pill ${g.s}">${g.s==='nh'?'NH':'EH'}</span>${g.lang&&g.lang!=='japanese'?`<span class="pill">${esc(g.lang.slice(0,2).toUpperCase())}</span>`:''}</span>
   <span class="pill pg">${+g.n}p</span><span class="hv ${FAV.has(uid(g))?'':'hide'}">${icon('i-h')}</span>${pc?`<span class="prog" style="width:${pc}%"></span>`:''}</span>
   <span class="tt">${esc(g.t)}</span></button>`;
 }
-function wireImgs(root){root.querySelectorAll('img:not([data-b])').forEach(im=>{im.dataset.b=1;const ok=()=>im.classList.add('ok');im.onload=ok;im.onerror=()=>{const cv=im.closest('.cv');if(cv)cv.classList.add('bad')};if(im.complete&&im.naturalWidth)ok()})}
+function wireImgs(root){root.querySelectorAll('img:not([data-b])').forEach(im=>{im.dataset.b=1;const ok=()=>im.classList.add('ok');im.onload=ok;im.onerror=()=>{const al=(im.dataset.alt||'').split(' ').filter(Boolean);if(al.length){im.dataset.alt=al.slice(1).join(' ');im.src=al[0];return}const cv=im.closest('.cv');if(cv)cv.classList.add('bad')};if(im.complete&&im.naturalWidth)ok()})}
 const lists={b:()=>items,f:()=>favCache,r:()=>Object.values(S.read).sort((a,b)=>b.at-a.at).map(x=>x.g)};
 const findG=(w,u)=>(lists[w]?.()||[]).find(g=>uid(g)===u)||S.favs.find(g=>uid(g)===u)||S.read[u]?.g;
 
@@ -420,7 +420,7 @@ function burst(el){const b=document.createElement('span');b.className='burst';b.
 /* ---------- favorites ---------- */
 function toggleFav(g){
  const u=uid(g),has=FAV.has(u);
- if(has)S.favs=S.favs.filter(f=>uid(f)!==u);else S.favs.unshift({...g,fat:Date.now()});
+ if(has)S.favs=S.favs.filter(f=>uid(f)!==u);else S.favs.unshift({...g,pp:undefined,_f:undefined,fat:Date.now()});
  save();FAV=new Set(S.favs.map(uid));
  document.querySelectorAll(`.bk[data-u="${CSS.escape(u)}"] .hv`).forEach(h=>h.classList.toggle('hide',has));
  toast(has?'Removed from favorites':'Saved to favorites');countFavs();paintFavBtns();
@@ -444,12 +444,12 @@ const NSORD=[['artist','Artist'],['group','Group'],['parody','Parody'],['charact
 async function openDetails(g){
  cur=g;paintDetails(g);$('#dt').classList.remove('hide');$('#dt').scrollTop=0;document.body.style.overflow='hidden';
  if(location.hash!=='#g')history.pushState(null,'','#g');
- try{const f=await SRC[g.s].full(g);if(cur===g&&f!==g){cur=f;paintDetails(f)}}catch(e){}
+ try{const f=await SRC[g.s].full(g);if(cur===g&&f!==g){cur=f;paintDetails(f)}}catch(e){if(cur===g)toast(e.message)}
 }
 function paintDetails(g){
  const u=uid(g),r=S.read[u],src=SRC[g.s];
  const groups=NSORD.map(([k,h])=>[h,g.tags.filter(t=>t[0]===k)]).filter(x=>x[1].length);
- const th=src.thumb&&g.pg?.length?g.pg.split('').slice(0,60).map((_,i)=>`<button data-pg="${i}" aria-label="Page ${i+1}"><img src="${esc(src.thumb(g,i))}" loading="lazy" alt="" referrerpolicy="no-referrer"><span class="pill">${i+1}</span></button>`).join(''):'';
+ const th=src.thumb&&(g.pp||g.pg)?.length&&src.thumb(g,0)?Array.from({length:Math.min(60,g.n)},(_,i)=>i).map(i=>`<button data-pg="${i}" aria-label="Page ${i+1}"><img src="${esc(src.thumb(g,i))}" loading="lazy" alt="" referrerpolicy="no-referrer"><span class="pill">${i+1}</span></button>`).join(''):'';
  $('#dt').innerHTML=`<div class="bar"><button class="ib" data-a="x" aria-label="Back">${icon('i-l')}</button><a class="ib" href="${esc(src.link(g))}" target="_blank" rel="noopener noreferrer" aria-label="Open on ${esc(src.name)}">${icon('i-o')}</a></div>
  <div class="hero"><div class="blur" style="background-image:url('${esc(g.cv)}')"></div><span class="cv"><img class="ok" src="${esc(g.cv)}" alt="" referrerpolicy="no-referrer"></span>
   <div><h1>${esc(g.t)}</h1>${g.jp&&g.jp!==g.t?`<p class="jp">${esc(g.jp)}</p>`:''}<div class="meta"><span class="pill ${g.s}">${esc(src.name)}</span><span class="pill">${+g.n} pages</span>${g.fv?`<span class="pill">${fmtN(g.fv)} ♥</span>`:''}${g.at?`<span class="pill">${new Date(g.at).toLocaleDateString()}</span>`:''}</div></div></div>
@@ -520,7 +520,7 @@ function toPage(k,smooth){k=Math.max(0,Math.min(rd.g.n-1,k));const sl=trk.childr
 function sync(force){
  const k=curPage();if(k===rd.i&&!force)return;rd.i=k;
  $('#vp').textContent=k+1;$('#vr').value=k+1;
- const g=rd.g;S.read[uid(g)]={p:k,at:Date.now(),g:{...g,fat:undefined}};
+ const g=rd.g;S.read[uid(g)]={p:k,at:Date.now(),g:{...g,pp:undefined,_f:undefined,fat:undefined}};
  const ks=Object.keys(S.read);if(ks.length>200){ks.sort((a,b)=>S.read[a].at-S.read[b].at).slice(0,ks.length-200).forEach(x=>delete S.read[x])}
  clearTimeout(sync.t);sync.t=setTimeout(save,600);
  if(S.mode!=='vert')[...trk.children].forEach((sl,j)=>{if(Math.abs(j-k)>4&&sl.dataset.f){sl.innerHTML='';delete sl.dataset.f}});
