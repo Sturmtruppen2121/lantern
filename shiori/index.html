@@ -304,7 +304,8 @@ const EH={
   const seen=new Set(),ids=[];let m;const re=/e-hentai\.org\/g\/(\d+)\/([0-9a-f]{10})\//g;
   while((m=re.exec(html))){if(!seen.has(m[1])){seen.add(m[1]);ids.push([+m[1],m[2]])}}
   if(top){st.page++;st.done=!ids.length||st.page>=10}
-  else{const nx=html.match(/id="unext"[^>]*href="[^"]*[?&]next=(\d+)/)||html.match(/href="[^"]*[?&]next=(\d+)[^"]*"[^>]*id="unext"/);const prev=st.next;st.next=nx?nx[1]:null;st.done=!nx||!ids.length||st.next===prev}
+  else{const nx=html.match(/id="unext"[^>]*href="[^"]*[?&;]next=(\d+)/)||html.match(/href="[^"]*[?&;]next=(\d+)[^"]*"[^>]*id="unext"/);
+   const prev=st.next;st.next=nx?nx[1]:(ids.length>=20?String(Math.min(...ids.map(x=>x[0]))):null);st.done=!st.next||!ids.length||st.next===prev}
   const out=[];
   for(let k=0;k<ids.length;k+=25){
    const r=await xjson('https://api.e-hentai.org/api.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({method:'gdata',gidlist:ids.slice(k,k+25),namespace:1})},'E-Hentai');
@@ -327,9 +328,11 @@ const EH={
   return c;
  },
  async img(g,i){
-  const c=await EH.links(g,i);if(c.img[i])return c.img[i];
+  const c=await EH.links(g,i);if(c.img[i])return c.img[i];c.nx=c.nx||{};
+  if(!c.l[i]&&i>0){if(!c.nx[i-1]&&c.l[i-1])try{await EH.img(g,i-1)}catch(_){}if(c.nx[i-1])c.l[i]=c.nx[i-1]}
   if(!c.l[i])throw new SrcErr('net','Could not find this page.','E-Hentai');
   const html=await xget(c.l[i],{},'E-Hentai');
+  const nl=html.match(/<a[^>]*id="next"[^>]*href="([^"]+)"/)||html.match(/<a[^>]*href="([^"]+)"[^>]*id="next"/);if(nl&&!/-(\d+)$/.test(nl[1])===false&&+nl[1].match(/-(\d+)$/)[1]===i+2)c.nx[i]=unent(nl[1]);
   const m=html.match(/<img id="img" src="([^"]+)"/);if(!m)throw new SrcErr('net','Could not read this page.','E-Hentai');
   return c.img[i]={url:unent(m[1]),alt:[]};
  },
