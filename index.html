@@ -216,9 +216,10 @@ const icon=(id,cls='i')=>`<svg class="${cls}"><use href="#${id}"/></svg>`;
 const fmtN=n=>n>=1e6?(n/1e6).toFixed(1)+'M':n>=1e3?(n/1e3).toFixed(n>=1e4?0:1)+'k':String(n);
 
 /* ---------- state ---------- */
-const DEF={favs:[],saved:[],hist:[],black:['guro','scat','loli','shota'],ratings:['g','s','q','e'],sort:'new',relay:'auto',login:'',key:'',limit:2};
+const DEF={favs:[],saved:[],hist:[],black:['guro','scat','loli','shota'],ratings:['g','s','q','e'],sort:'new',relay:'auto',login:'',key:'',limit:2,tomb:{},sAt:{},sDel:{},histAt:0,blackAt:0,prefAt:0,ghTok:'',gistId:'',syncedAt:0};
 let S;try{S={...DEF,...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch(e){S={...DEF}}
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Could not save on this device')}};
+const store=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Could not save on this device')}};
+const save=()=>{store();if(typeof queueSync==='function')queueSync()};
 const favIds=()=>new Set(S.favs.map(f=>f.id));
 let FAV=favIds();
 
@@ -355,7 +356,7 @@ function burst(el){const b=document.createElement('span');b.className='burst';b.
 /* ---------- favorites ---------- */
 function toggleFav(p){
  const has=FAV.has(p.id);
- if(has)S.favs=S.favs.filter(f=>f.id!==p.id);else S.favs.unshift({...p,at:Date.now()});
+ if(has){S.favs=S.favs.filter(f=>f.id!==p.id);S.tomb[p.id]=Date.now()}else{S.favs.unshift({...p,at:Date.now()});delete S.tomb[p.id]}
  save();FAV=favIds();
  document.querySelectorAll(`.tile[data-id="${+p.id}"] .hv`).forEach(h=>h.classList.toggle('hide',has));
  toast(has?'Removed from favorites':'Saved to favorites');countFavs();
@@ -479,14 +480,14 @@ async function copy(text,msg){
 const q=$('#q');
 function search(text){
  query=(text??q.value).trim().replace(/\s+/g,' ');q.value=query;hideAc();q.blur();
- if(query){S.hist=[query,...S.hist.filter(h=>h!==query)].slice(0,25);save()}
+ if(query){S.hist=[query,...S.hist.filter(h=>h!==query)].slice(0,25);S.histAt=Date.now();save()}
  starState();load(true);
 }
 $('#sf').onsubmit=e=>{e.preventDefault();if(acSel>=0&&acItems[acSel]){pickAc(acSel);return}search()};
 $('#clr').onclick=()=>{q.value='';q.focus();hideAc()};
 function starState(){const on=!!query&&S.saved.includes(query);$('#star').classList.toggle('on',on);$('#star').innerHTML=icon('i-st');if(on)$('#star svg').style.fill='currentColor';$('#star').setAttribute('aria-label',on?'Remove saved search':'Save this search')}
 $('#star').onclick=()=>{const t=q.value.trim();if(!t){toast('Type a search first');return}
- if(S.saved.includes(t)){S.saved=S.saved.filter(x=>x!==t);toast('Search removed')}else{S.saved.unshift(t);toast('Search saved to Library')}
+ if(S.saved.includes(t)){S.saved=S.saved.filter(x=>x!==t);S.sDel[t]=Date.now();toast('Search removed')}else{S.saved.unshift(t);S.sAt[t]=Date.now();delete S.sDel[t];toast('Search saved to Library')}
  save();query=t;starState()};
 let acT,acItems=[],acSel=-1,acGen=0;
 q.addEventListener('input',()=>{clearTimeout(acT);acT=setTimeout(suggest,180)});
@@ -528,7 +529,7 @@ $('#filters').addEventListener('click',e=>{
  const r=e.target.closest('[data-r]'),o=e.target.closest('[data-o]');
  if(r){const k=r.dataset.r;S.ratings=S.ratings.includes(k)?S.ratings.filter(x=>x!==k):[...S.ratings,k];if(!S.ratings.length)S.ratings=[k];S.ratings.sort((a,b)=>'gsqe'.indexOf(a)-'gsqe'.indexOf(b))}
  if(o){if(S.sort===o.dataset.o&&o.dataset.o==='random'){}else S.sort=o.dataset.o}
- if(r||o){save();paintFilters();load(true)}
+ if(r||o){S.prefAt=Date.now();save();paintFilters();load(true)}
 });
 
 /* ---------- library ---------- */
@@ -544,7 +545,13 @@ function renderLib(){
  <p class="h" style="margin-top:10px">Danbooru's image server sometimes sends a security check to some connections, mostly VPNs and private relays. Turn off a VPN or iCloud Private Relay for a moment, or open <a href="https://danbooru.donmai.us/posts" target="_blank" rel="noopener" style="color:var(--acc)">Danbooru</a> once in this browser to pass the check, then come back and pull to refresh.</p>
  <h2>Blacklist</h2><p class="h">Posts with these tags are hidden everywhere. One rule per line; put several tags on a line to hide only posts that have all of them.</p>
  <div class="card"><textarea id="bl" spellcheck="false" autocapitalize="none" aria-label="Blacklisted tags">${esc(S.black.join('\n'))}</textarea><div class="acts"><button class="btn p" id="blsave">Save blacklist</button></div></div>
- <h2>Danbooru account</h2><p class="h">Optional. Without it you can search 2 tags at a time. Your API key stays on this phone and is sent only to Danbooru.</p>
+ <h2>Sync between devices</h2><p class="h">Keeps favorites, saved and recent searches, blacklist and filters the same on your phone and tablet. They're stored in a private GitHub gist that only you can see.</p>
+ <div class="card"><p class="h" id="syst" style="margin:0 2px 10px;color:var(--ink)">${esc(syncLabel())}</p>
+ ${S.ghTok?`<div class="acts" style="margin-top:0"><button class="btn p" id="synow">Sync now</button><button class="btn" id="syoff">Turn off sync</button></div>`:`
+ <p class="h" style="margin:0 2px 8px">Do this once on each device. <a href="https://github.com/settings/tokens/new?scopes=gist&amp;description=Lantern%20sync" target="_blank" rel="noopener" style="color:var(--acc)">Make a GitHub token</a> with only the gist box ticked and expiration set to "No expiration", then paste it here. You can reuse the same token on your other device.</p>
+ <label class="l" for="ght">GitHub token</label><input class="fld" id="ght" type="password" autocomplete="off" autocapitalize="none" spellcheck="false">
+ <div class="acts"><button class="btn p" id="syon">Turn on sync</button></div>`}</div>
+ <h2>Danbooru account</h2><p class="h">Optional. It lets you search more tags at a time if your account level allows it. It doesn't sync favorites; use Sync between devices above for that. Your API key stays on this device and is sent only to Danbooru.</p>
  <div class="card"><label class="l" for="lg">Username</label><input class="fld" id="lg" value="${esc(S.login)}" autocapitalize="none" autocomplete="off">
  <label class="l" for="ak">API key</label><input class="fld" id="ak" type="password" value="${esc(S.key)}" autocomplete="off">
  <label class="l" for="lim">Account level</label><select class="fld" id="lim"><option value="2">Member, 2 tags</option><option value="6">Gold, 6 tags</option><option value="12">Platinum, 12 tags</option></select>
@@ -557,16 +564,19 @@ function renderLib(){
 $('#lib').addEventListener('click',e=>{
  const run=e.target.closest('[data-run]'),del=e.target.closest('[data-del]'),id=e.target.id;
  if(run){go('browse');search(run.dataset.run)}
- if(del){S[del.dataset.del].splice(+del.dataset.i,1);save();renderLib();starState()}
- if(id==='clrh'){S.hist=[];save();renderLib()}
- if(id==='blsave'){S.black=$('#bl').value.split('\n').map(s=>s.trim().toLowerCase().replace(/\s+/g,' ')).filter(Boolean);save();toast('Blacklist saved');load(true)}
- if(id==='acsave'){S.login=$('#lg').value.trim();S.key=$('#ak').value.trim();S.limit=+$('#lim').value;save();toast(S.login?'Account saved':'Account removed');load(true)}
+ if(del){const k=del.dataset.del,[t]=S[k].splice(+del.dataset.i,1);if(k==='saved')S.sDel[t]=Date.now();else S.histAt=Date.now();save();renderLib();starState()}
+ if(id==='clrh'){S.hist=[];S.histAt=Date.now();save();renderLib()}
+ if(id==='blsave'){S.black=$('#bl').value.split('\n').map(s=>s.trim().toLowerCase().replace(/\s+/g,' ')).filter(Boolean);S.blackAt=Date.now();save();toast('Blacklist saved');load(true)}
+ if(id==='syon'){const t=$('#ght').value.trim();if(!t){toast('Paste your GitHub token first');return}S.ghTok=t;S.gistId='';store();renderLib();syncNow(true)}
+ if(id==='synow')syncNow(true);
+ if(id==='syoff'){S.ghTok='';S.gistId='';S.syncedAt=0;store();renderLib();toast('Sync turned off on this device')}
+ if(id==='acsave'){S.login=$('#lg').value.trim();S.key=$('#ak').value.trim();S.limit=+$('#lim').value;S.prefAt=Date.now();save();toast(S.login?'Account saved':'Account removed');load(true)}
  if(id==='exp'){const b=new Blob([backup()],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='lantern-backup-'+new Date().toLocaleDateString('en-CA')+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
  if(id==='expc')copy(backup(),'Backup copied');
 });
 const backup=()=>JSON.stringify({app:'lantern',v:1,favs:S.favs,saved:S.saved,hist:S.hist,black:S.black});
 $('#lib').addEventListener('change',async e=>{
- if(e.target.id==='rl'){S.relay=e.target.value;save();toast('Image relay updated');load(true);return}
+ if(e.target.id==='rl'){S.relay=e.target.value;S.prefAt=Date.now();save();toast('Image relay updated');load(true);return}
  if(e.target.id!=='imp'||!e.target.files[0])return;
  try{const d=JSON.parse(await e.target.files[0].text());if(!Array.isArray(d.favs))throw 0;
   const have=favIds();const add=d.favs.filter(f=>f&&typeof f.id==='number'&&!have.has(f.id));
@@ -588,9 +598,72 @@ function go(v){
 }
 document.querySelector('nav.tabs').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(b){if(b.dataset.v===view&&view==='browse'){window.scrollTo({top:0,behavior:'smooth'})}else go(b.dataset.v)}});
 
+/* ---------- sync via a private GitHub gist ---------- */
+const GH='https://api.github.com',GDESC='Lantern sync',GFILE='lantern.json';
+let syncing=false,again=false,syncT,syncErr='';
+function syncLabel(){
+ if(!S.ghTok)return 'Sync is off on this device.';
+ if(syncing)return 'Syncing…';
+ if(syncErr)return syncErr;
+ return S.syncedAt?'Synced at '+new Date(S.syncedAt).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})+' '+(new Date(S.syncedAt).toDateString()===new Date().toDateString()?'today':new Date(S.syncedAt).toLocaleDateString()):'Not synced yet.';
+}
+const paintSync=()=>{const el=$('#syst');if(el)el.textContent=syncLabel()};
+function queueSync(){if(!S.ghTok)return;clearTimeout(syncT);syncT=setTimeout(()=>syncNow(false),2500)}
+async function gh(path,opt={}){
+ let r;try{r=await fetch(GH+path,{...opt,headers:{Authorization:'Bearer '+S.ghTok,Accept:'application/vnd.github+json','Content-Type':'application/json'}})}
+ catch(e){throw new Error("Couldn't reach GitHub. Sync will retry later.")}
+ if(r.status===401)throw new Error('GitHub rejected the token. Turn sync off and paste a new one.');
+ if(r.status===403||r.status===404&&!path.startsWith('/gists/'))throw new Error('This token can\'t use gists. Make one with the gist box ticked.');
+ if(r.status===404)return null;
+ if(!r.ok)throw new Error('GitHub answered with error '+r.status+'. Sync will retry later.');
+ return r.json();
+}
+const pack=()=>({app:'lantern',v:1,favs:S.favs,tomb:S.tomb,saved:S.saved,sAt:S.sAt,sDel:S.sDel,hist:S.hist,histAt:S.histAt,black:S.black,blackAt:S.blackAt,
+ prefs:{ratings:S.ratings,sort:S.sort,relay:S.relay,limit:S.limit},prefAt:S.prefAt});
+function merge(L,R){
+ if(!R)return L;
+ const M={...L},now=Date.now(),old=now-180*864e5;
+ const tomb={};for(const t of [L.tomb||{},R.tomb||{}])for(const [k,v] of Object.entries(t))if(v>old)tomb[k]=Math.max(tomb[k]||0,v);
+ const fm=new Map();for(const f of [...(L.favs||[]),...(R.favs||[])])if(f&&typeof f.id==='number'&&(!fm.has(f.id)||(f.at||0)>(fm.get(f.id).at||0)))fm.set(f.id,f);
+ M.favs=[...fm.values()].filter(f=>!(tomb[f.id]>(f.at||0))).sort((a,b)=>(b.at||0)-(a.at||0));M.tomb=tomb;
+ const sAt={...(R.sAt||{})},sDel={};for(const [k,v] of Object.entries(L.sAt||{}))sAt[k]=Math.max(sAt[k]||0,v);
+ for(const t of [L.sDel||{},R.sDel||{}])for(const [k,v] of Object.entries(t))if(v>old)sDel[k]=Math.max(sDel[k]||0,v);
+ const all=[...new Set([...(L.saved||[]),...(R.saved||[])])];
+ M.saved=all.filter(q=>!((sDel[q]||0)>(sAt[q]||0))).sort((a,b)=>(sAt[b]||0)-(sAt[a]||0));M.sAt=sAt;M.sDel=sDel;
+ const lww=(a,ka,b)=>((R[ka]||0)>(L[ka]||0))?[R[b],R[ka]]:[L[b],L[ka]||0];
+ [M.hist,M.histAt]=lww(0,'histAt','hist');[M.black,M.blackAt]=lww(0,'blackAt','black');[M.prefs,M.prefAt]=lww(0,'prefAt','prefs');
+ return M;
+}
+async function syncNow(loud){
+ if(!S.ghTok)return;if(syncing){again=true;return}
+ syncing=true;syncErr='';paintSync();
+ try{
+  let g=null;
+  if(S.gistId)g=await gh('/gists/'+S.gistId);
+  if(!g){
+   for(let pg=1;pg<=5&&!g;pg++){const l=await gh('/gists?per_page=100&page='+pg);if(!l||!l.length)break;const hit=l.find(x=>x.description===GDESC&&x.files&&x.files[GFILE]);if(hit)g=await gh('/gists/'+hit.id);if(l.length<100)break}
+  }
+  let remote=null,txt='';
+  if(g){S.gistId=g.id;const f=g.files[GFILE];if(f){txt=f.content;if(f.truncated)txt=await (await fetch(f.raw_url)).text();try{remote=JSON.parse(txt)}catch(_){remote=null}}}
+  const before=JSON.stringify(pack());
+  const m=merge(pack(),remote);
+  Object.assign(S,{favs:m.favs,tomb:m.tomb,saved:m.saved,sAt:m.sAt,sDel:m.sDel,hist:m.hist||[],histAt:m.histAt,black:m.black||[],blackAt:m.blackAt,prefAt:m.prefAt},m.prefs||{});
+  const out=JSON.stringify(pack());
+  if(!g){const c=await gh('/gists',{method:'POST',body:JSON.stringify({description:GDESC,public:false,files:{[GFILE]:{content:out}}})});S.gistId=c.id}
+  else if(out!==txt)await gh('/gists/'+S.gistId,{method:'PATCH',body:JSON.stringify({files:{[GFILE]:{content:out}}})});
+  S.syncedAt=Date.now();store();
+  if(out!==before){FAV=favIds();countFavs();paintFilters();starState();if(view==='favs'&&!vw.open)renderFavs();if(view==='lib')renderLib();else if(view==='browse')load(true)}
+  if(loud)toast('Synced');
+ }catch(e){syncErr=e.message;if(loud)toast(e.message)}
+ syncing=false;paintSync();
+ if(again){again=false;queueSync()}
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')syncNow(false)});
+
 paintFilters();countFavs();starState();
 query=S.hist[0]||'';q.value=query;starState();
 load(true);
+syncNow(false);
 }
 </script>
 </body>
