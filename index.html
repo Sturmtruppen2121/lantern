@@ -270,7 +270,10 @@ async function gel(params){
  if(!r.ok){const body=(await r.text().catch(()=>'')).replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim().slice(0,160);
   throw new Error('Gelbooru answered with error '+r.status+(r.status===429?' (too many requests)':'')+'.'+(body?' It said: '+body:''))}
  const txt=await r.text();if(!txt.trim())return null;
- try{return JSON.parse(txt)}catch(_){throw new Error('Gelbooru sent back something Lantern can\'t read. Check your user ID and API key.')}
+ try{return JSON.parse(txt)}catch(_){
+  if(/<title>Lantern<\/title>/.test(txt))throw new Error('Your relay address points at the Lantern site, not the relay. Add /api/relay to the end of it in Library, under Gelbooru.');
+  const peek=txt.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim().slice(0,160);
+  throw new Error("Gelbooru sent back something Lantern can't read. Check your user ID and API key."+(peek?' It said: '+peek:''))}
 }
 function slimG(p){
  const f=p.file_url||'',ext=(f.split('?')[0].split('.').pop()||'').toLowerCase(),vid=['mp4','webm'].includes(ext);
