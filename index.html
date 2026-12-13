@@ -265,7 +265,9 @@ async function gel(params){
  let r;try{r=await fetch(viaProxy(u.href),{signal:ac.signal})}
  catch(e){throw new Error(e.name==='AbortError'?'Gelbooru took too long to answer. Try again.':S.gProxy?"Couldn't reach your Gelbooru relay. Check its address in Library.":"Gelbooru doesn't let web pages talk to it directly. Set up your free relay in Library, under Gelbooru.")}
  finally{clearTimeout(to)}
- if(r.status===401||r.status===403)throw new Error('Gelbooru wants your user ID and API key. Add them in Library, under Gelbooru.');
+ if(r.status===401||r.status===403){const body=(await r.text().catch(()=>'')).replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim().slice(0,160);
+  const cf=/cloudflare|just a moment|attention required|ray id/i.test(body);
+  throw new Error(cf?'Gelbooru\'s security check blocked the relay (error '+r.status+').':(S.gUser&&S.gKey?'Gelbooru turned down your user ID and API key (error '+r.status+'). Copy them again from Gelbooru, the values only.':'Gelbooru wants your user ID and API key. Add them in Library, under Gelbooru.')+(body?' It said: '+body:''))}
  if(r.status===429&&!params._retry){await new Promise(z=>setTimeout(z,1500));return gel({...params,_retry:1})}
  if(!r.ok){const body=(await r.text().catch(()=>'')).replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim().slice(0,160);
   throw new Error('Gelbooru answered with error '+r.status+(r.status===429?' (too many requests)':'')+'.'+(body?' It said: '+body:''))}
@@ -659,7 +661,10 @@ $('#lib').addEventListener('click',e=>{
  if(id==='synow')syncNow(true);
  if(id==='syoff'){S.ghTok='';S.gistId='';S.syncedAt=0;store();renderLib();toast('Sync turned off on this device')}
  if(id==='cprelay'||e.target.closest('#cprelay'))copy(RELAY_CODE,'Relay code copied');
- if(id==='gsave'){S.gUser=$('#gu').value.trim();S.gKey=$('#gk').value.trim();let px=$('#gp').value.trim();if(px&&!/^https:\/\//.test(px))px='https://'+px;S.gProxy=px;S.prefAt=Date.now();save();toast('Gelbooru saved');if(S.src==='g')load(true)}
+ if(id==='gsave'){
+  /* accept pasted values with or without the api_key= / user_id= labels, or the whole line in one box */
+  const both=$('#gu').value+' '+$('#gk').value,mk=both.match(/api_key=([A-Za-z0-9]+)/),mu=both.match(/user_id=(\d+)/);
+  S.gUser=(mu?mu[1]:$('#gu').value).replace(/[^0-9]/g,'');S.gKey=(mk?mk[1]:$('#gk').value).trim().replace(/^&?api_key=/,'').replace(/[^A-Za-z0-9]/g,'');let px=$('#gp').value.trim();if(px&&!/^https:\/\//.test(px))px='https://'+px;S.gProxy=px;S.prefAt=Date.now();save();toast('Gelbooru saved');if(S.src==='g')load(true)}
  if(id==='acsave'){S.login=$('#lg').value.trim();S.key=$('#ak').value.trim();S.limit=+$('#lim').value;S.prefAt=Date.now();save();toast(S.login?'Account saved':'Account removed');load(true)}
  if(id==='exp'){const b=new Blob([backup()],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='lantern-backup-'+new Date().toLocaleDateString('en-CA')+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
  if(id==='expc')copy(backup(),'Backup copied');
