@@ -230,7 +230,8 @@ async function api(path,params){
  const u=new URL(API+path);
  for(const [k,v] of Object.entries(params))if(v!==''&&v!=null)u.searchParams.set(k,v);
  if(S.login&&S.key){u.searchParams.set('login',S.login);u.searchParams.set('api_key',S.key)}
- let r;try{r=await fetch(u,{})}catch(e){throw new Error("Couldn't reach Danbooru. Check your connection and try again.")}
+ const ac=new AbortController(),to=setTimeout(()=>ac.abort(),20000);
+ let r;try{r=await fetch(u,{signal:ac.signal})}catch(e){throw new Error(e.name==='AbortError'?'Danbooru took too long to answer. Popular sorts on big tags can time out; try New or add a tag.':"Couldn't reach Danbooru. Check your connection and try again.")}finally{clearTimeout(to)}
  const j=await r.json().catch(()=>null);
  if(!r.ok)throw new Error((j&&(j.message||j.reason))||('Danbooru answered with error '+r.status));
  return j;
@@ -254,7 +255,7 @@ function blocked(p){
 }
 
 /* ---------- browse ---------- */
-let posts=[],page=1,busy=false,done=false,gen=0,query='';
+let posts=[],page=1,busy=false,done=false,gen=0,query='',dry=0,hid={file:0,rating:0,black:0};
 function buildTags(){
  const user=query.trim().split(/\s+/).filter(Boolean);
  const out=[...user];let budget=(+S.limit||2)-user.length;
@@ -273,22 +274,30 @@ function note(){
  n.textContent=msg;n.classList.toggle('hide',!msg);
 }
 async function load(reset){
- if(reset){gen++;posts=[];page=1;done=false;busy=false;cols.wall=null;$('#wall').innerHTML='';window.scrollTo(0,0)}
+ if(reset){gen++;posts=[];page=1;done=false;busy=false;dry=0;hid={file:0,rating:0,black:0};cols.wall=null;$('#wall').innerHTML='';window.scrollTo(0,0)}
  if(busy||done)return;busy=true;const my=gen;
- $('#sent').innerHTML='<div class="spin" aria-label="Loading"></div>';note();
+ $('#sent').innerHTML='<div class="spin" aria-label="Loading"></div>'+(dry?`<span style="margin-top:8px">Looking through page ${page}…</span>`:'');$('#sent').style.display=dry?'flex':'';$('#sent').style.flexDirection='column';$('#sent').style.alignItems='center';note();
  try{
   const {tags}=buildTags();
   let raw=await api('/posts.json',{tags,limit:40,page});
   if(my!==gen)return;
   if(!raw.length){done=true}
   page++;
-  const fresh=raw.filter(p=>(p.file_url||p.large_file_url)&&!posts.some(q=>q.id===p.id)).map(slim)
-   .filter(p=>S.ratings.includes(p.r)&&!blocked(p));
+  const fresh=[];
+  for(const r of raw){if(posts.some(q=>q.id===r.id))continue;if(!(r.file_url||r.large_file_url)){hid.file++;continue}
+   const p=slim(r);if(!S.ratings.includes(p.r)){hid.rating++;continue}if(blocked(p)){hid.black++;continue}fresh.push(p)}
+  dry=fresh.length?0:dry+1;
   posts.push(...fresh);placeTiles('wall',fresh,posts.length-fresh.length);
-  if(done&&!posts.length)$('#wall').innerHTML=`<div class="empty" style="flex:1"><h2>No posts found</h2><p>Nothing matches ${esc(query||'these filters')}. Try fewer tags, turn on more ratings, or check your blacklist in Library.</p></div>`;
+  if(done&&!posts.length)$('#sent').style.display='',$('#wall').innerHTML=`<div class="empty" style="flex:1"><h2>No posts found</h2><p>Nothing matches ${esc(query||'these filters')}. Try fewer tags, turn on more ratings, or check your blacklist in Library.</p></div>`;
   $('#sent').textContent=done&&posts.length?"You've reached the end":'';
   if(vw.open&&vw.src==='browse')vwExtend();
   busy=false;
+  if(!done&&dry>=3){
+   const why=[hid.file&&`${hid.file} need a Danbooru Gold account to view`,hid.rating&&`${hid.rating} have a rating you've turned off`,hid.black&&`${hid.black} match your blacklist`].filter(Boolean);
+   $('#sent').style.display='';
+   $('#sent').innerHTML=`<div class="empty"><h2>${posts.length?'Nothing more to show here':'Nothing to show yet'}</h2><p>Lantern checked ${(page-1)*40} posts and had to hide them: ${esc(why.join(', ')||'no reason given')}.</p><button class="btn p" id="more">Keep looking</button></div>`;
+   $('#more').onclick=()=>{dry=0;load()};return;
+  }
   if(!done&&fresh.length<8)requestAnimationFrame(()=>{if(nearEnd())load()});
  }catch(e){
   if(my!==gen)return;busy=false;
@@ -297,7 +306,7 @@ async function load(reset){
  }
 }
 const nearEnd=()=>$('#sent').getBoundingClientRect().top<innerHeight*2.2;
-const io=new IntersectionObserver(es=>{if(es[0].isIntersecting&&view==='browse')load()},{rootMargin:'1200px 0px'});
+const io=new IntersectionObserver(es=>{if(es[0].isIntersecting&&view==='browse'&&dry<3)load()},{rootMargin:'1200px 0px'});
 io.observe($('#sent'));
 
 /* masonry: each tile goes to the shortest column */
