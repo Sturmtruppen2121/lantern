@@ -254,8 +254,8 @@ const tagsOf=p=>[p.a,p.c,p.cp,p.g,p.m].join(' ').split(' ').filter(Boolean);
 const GEL='https://gelbooru.com/index.php';
 const HARD=['loli','shota','toddlercon','lolicon','shotacon'];
 const RG={general:'g',sensitive:'s',questionable:'q',explicit:'e',safe:'g'},RGN={g:'general',s:'sensitive',q:'questionable',e:'explicit'};
-const proxyBase=()=>S.gProxy.trim().replace(/\/?$/,'/');
-const viaProxy=u=>u&&S.gProxy?proxyBase()+'?url='+encodeURIComponent(u):u;
+const proxyBase=()=>S.gProxy.trim();
+const viaProxy=u=>u&&S.gProxy?proxyBase()+(proxyBase().includes('?')?'&':'?')+'url='+encodeURIComponent(u):u;
 const isGelUrl=u=>/gelbooru\.com/.test(u||'')||!!(S.gProxy&&(u||'').startsWith(proxyBase()));
 const mu=(p,u)=>p&&p.s==='g'?viaProxy(u):u;
 async function gel(params){
@@ -633,9 +633,8 @@ function renderLib(){
  <label class="l" for="gu">User ID</label><input class="fld" id="gu" inputmode="numeric" value="${esc(S.gUser)}" autocomplete="off">
  <label class="l" for="gk">API key</label><input class="fld" id="gk" type="password" value="${esc(S.gKey)}" autocomplete="off" autocapitalize="none" spellcheck="false">
  <p class="h" style="margin:16px 2px 6px;color:var(--ink);font-weight:700">2. Your relay</p>
- <p class="h" style="margin:0 2px 8px">Gelbooru blocks web pages from talking to it, so Lantern goes through a tiny relay you own on Cloudflare (free). Sign in at <a href="https://dash.cloudflare.com/sign-up/workers-and-pages" target="_blank" rel="noopener" style="color:var(--acc)">Cloudflare</a>, go to Workers &amp; Pages, Create, start from Hello World, name it lantern-relay and Deploy. Then tap Edit code, replace everything with the relay code, Deploy again, and paste the worker's address (ends in workers.dev) below.</p>
- <div class="acts" style="margin:0 0 4px"><button class="btn" id="cprelay">${icon('i-c')}Copy relay code</button></div>
- <label class="l" for="gp">Relay address</label><input class="fld" id="gp" type="url" placeholder="https://lantern-relay.yourname.workers.dev" value="${esc(S.gProxy)}" autocomplete="off" autocapitalize="none" spellcheck="false">
+ <p class="h" style="margin:0 2px 8px">Gelbooru blocks web pages from talking to it, so Lantern goes through a tiny relay you own on Vercel (free). Sign up at <a href="https://vercel.com/signup" target="_blank" rel="noopener" style="color:var(--acc)">Vercel</a> with your GitHub account, choose Add New, Project, import your lantern repo and tap Deploy. Your relay address is your Vercel site's address with /api/relay on the end.</p>
+ <label class="l" for="gp">Relay address</label><input class="fld" id="gp" type="url" placeholder="https://lantern-yourname.vercel.app/api/relay" value="${esc(S.gProxy)}" autocomplete="off" autocapitalize="none" spellcheck="false">
  <div class="acts"><button class="btn p" id="gsave">Save Gelbooru</button></div></div>
  <h2>Danbooru account</h2><p class="h">Optional. It lets you search more tags at a time if your account level allows it. It doesn't sync favorites; use Sync between devices above for that. Your API key stays on this device and is sent only to Danbooru.</p>
  <div class="card"><label class="l" for="lg">Username</label><input class="fld" id="lg" value="${esc(S.login)}" autocapitalize="none" autocomplete="off">
